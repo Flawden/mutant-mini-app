@@ -22,6 +22,7 @@ import urllib.parse
 from collections import deque
 from contextlib import closing
 from datetime import date, datetime, timedelta, timezone
+from glob import glob
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PORT = int(os.environ.get("PORT", "18086"))
@@ -90,6 +91,31 @@ def cleanup_events():
         conn.execute("DELETE FROM events WHERE ts < ?", (cutoff,))
     with closing(db()) as conn:
         conn.execute("PRAGMA wal_checkpoint(PASSIVE)")
+
+
+def backup_db():
+    bdir = os.path.join(DATA_DIR, "backups")
+    os.makedirs(bdir, exist_ok=True)
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M")
+    dest = os.path.join(bdir, f"mutant-{stamp}.db")
+    with closing(db()) as src, closing(sqlite3.connect(dest)) as dst:
+        src.backup(dst)
+    files = sorted(glob(os.path.join(bdir, "mutant-*.db")))
+    for old in files[:-7]:
+        try:
+            os.remove(old)
+        except OSError:
+            pass
+
+
+def maintenance_loop():
+    while True:
+        time.sleep(6 * 3600)
+        try:
+            cleanup_events()
+            backup_db()
+        except Exception:
+            traceback.print_exc()
 
 
 class RateLimiter:
@@ -527,6 +553,8 @@ class Handler(BaseHTTPRequestHandler):
 def main():
     init_db()
     cleanup_events()
+    backup_db()
+    threading.Thread(target=maintenance_loop, daemon=True).start()
     server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
     server.daemon_threads = True
     print(f"mutant-api listening on 127.0.0.1:{PORT}, db={DB_PATH}", flush=True)
