@@ -5,7 +5,7 @@
 set -euo pipefail
 
 DOMAIN="${DOMAIN:-mutant-api.2-26-67-21.sslip.io}"
-EMAIL="${EMAIL:-you@example.com}"
+EMAIL="${EMAIL:-}"
 PORT="${PORT:-18086}"
 APP_DIR=/opt/mutant-api
 DATA_DIR=/var/lib/mutant-api
@@ -39,6 +39,10 @@ echo
 sudo systemctl reload nginx
 
 if [ ! -d "/etc/letsencrypt/live/$DOMAIN" ]; then
+  if [ -z "$EMAIL" ]; then
+    echo "No certificate yet. Rerun with EMAIL=you@example.com to issue one." >&2
+    exit 1
+  fi
   sudo certbot --nginx --non-interactive --agree-tos -m "$EMAIL" -d "$DOMAIN" --redirect
 fi
 
