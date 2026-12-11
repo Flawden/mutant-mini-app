@@ -73,9 +73,9 @@ canvas{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair}
 /* ---------- overlay ---------- */
 .overlay{position:absolute;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;
   padding:18px;background:rgba(4,7,12,.60);-webkit-backdrop-filter:blur(9px);backdrop-filter:blur(9px);
-  opacity:0;pointer-events:none;transition:opacity .25s;border-radius:inherit}
+  opacity:0;pointer-events:none;transition:opacity .25s;border-radius:inherit;overflow-y:auto;overscroll-behavior:contain}
 .overlay.show{opacity:1;pointer-events:auto}
-.panel{width:100%;max-width:390px;text-align:center;animation:panelIn .32s cubic-bezier(.2,.9,.3,1)}
+.panel{width:100%;max-width:390px;text-align:center;animation:panelIn .32s cubic-bezier(.2,.9,.3,1);margin:auto}
 @keyframes panelIn{from{opacity:0;transform:translateY(10px) scale(.97)}to{opacity:1;transform:none}}
 .hidden{display:none !important}
 
@@ -106,10 +106,11 @@ kbd{font:inherit;font-size:.85em;padding:1px 5px;border-radius:4px;background:rg
 .result-score{font-size:clamp(42px,8vh,62px);font-weight:800;line-height:1;color:var(--lime);
   text-shadow:0 0 28px rgba(182,255,61,.4);font-variant-numeric:tabular-nums}
 .quip{margin:10px 0 0;font-size:clamp(10px,1.7vh,13px);line-height:1.5;color:#a9c4b6;font-style:italic}
-.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:16px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:16px}
 .stats div{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07);border-radius:12px;padding:8px 4px}
-.stats span{display:block;font-size:8.5px;letter-spacing:.16em;color:#6f8579;margin-bottom:5px}
+.stats span{display:block;font-size:8px;letter-spacing:.14em;color:#6f8579;margin-bottom:5px}
 .stats b{font-size:15px;color:#e9fff1;font-variant-numeric:tabular-nums;font-weight:700}
+.daily-note{margin-top:10px;font-size:10px;letter-spacing:.08em;color:#8fd7c8;min-height:1.2em}
 .badge{display:inline-block;margin-top:14px;padding:5px 13px;border-radius:999px;font-size:9.5px;letter-spacing:.18em;
   color:var(--gold);background:rgba(255,204,77,.1);border:1px solid rgba(255,204,77,.4);
   animation:badgePulse 1.6s ease-in-out infinite}
@@ -135,6 +136,18 @@ kbd{font:inherit;font-size:.85em;padding:1px 5px;border-radius:4px;background:rg
   color:#b6ff3d;font-size:16px;cursor:pointer;touch-action:none}
 .dpad .dp:active{background:rgba(182,255,61,.2)}
 .dpad .up{grid-area:up}.dpad .down{grid-area:down}.dpad .left{grid-area:left}.dpad .right{grid-area:right}
+@media (max-width: 400px){
+  .logo{font-size:clamp(36px,7.2vh,56px)}
+  .tag{margin-top:6px}
+  .rules{margin-top:8px}
+  .btn{margin-top:14px;padding:12px 30px}
+  .btn.ghost{margin-top:6px;padding:9px 24px}
+  .daily-note{margin-top:7px}
+  .hint{margin-top:9px}
+  .quip{margin-top:7px}
+  .stats{margin-top:12px}
+  .badge{margin-top:10px}
+}
 @media (pointer:coarse){
   body[data-state="playing"] .dpad{display:grid}
 }
@@ -171,7 +184,9 @@ kbd{font:inherit;font-size:.85em;padding:1px 5px;border-radius:4px;background:rg
         <p class="tag">змейка, которая не может определиться</p>
         <p class="rules">Ешь яблоки. Каждое даёт <b>случайную мутацию</b> — от разгона до дыры в пространстве.</p>
         <button class="btn" id="btnStart">ПОГНАЛИ</button>
-        <p class="hint"><kbd>← ↑ ↓ →</kbd> / <kbd>WASD</kbd> · <kbd>Space</kbd> — пауза</p>
+        <button class="btn ghost" id="btnDaily">ЧЕЛЛЕНДЖ ДНЯ</button>
+        <p class="daily-note" id="dailyNote"></p>
+        <p class="hint"><kbd>← ↑ ↓ →</kbd> / <kbd>WASD</kbd> · свайп или дуга · <kbd>Space</kbd> — пауза</p>
       </section>
 
       <section class="panel hidden" id="panel-pause">
@@ -190,11 +205,13 @@ kbd{font:inherit;font-size:.85em;padding:1px 5px;border-radius:4px;background:rg
         <div class="stats">
           <div><span>ДЛИНА</span><b id="finalLength">0</b></div>
           <div><span>ЯБЛОКИ</span><b id="finalApples">0</b></div>
+          <div><span>МУТАЦИИ</span><b id="finalMutations">0</b></div>
           <div><span>ВРЕМЯ</span><b id="finalTime">0:00</b></div>
         </div>
+        <p class="daily-note" id="overDaily"></p>
         <div class="badge hidden" id="newBest">🏆 НОВЫЙ РЕКОРД</div>
         <button class="btn" id="btnAgain">ЕЩЁ РАЗ</button>
-        <button class="btn ghost" id="btnShare">ПОДЕЛИТЬСЯ РЕКОРДОМ</button>
+        <button class="btn ghost" id="btnShare">БРОСИТЬ ВЫЗОВ</button>
         <p class="hint"><kbd>Enter</kbd> — заново</p>
       </section>
     </div>
@@ -319,15 +336,21 @@ function tgInit() {
   cloudLoadBest();
   track('open', { platform: safe(() => tg.platform) || 'web' });
 }
+function buildShare(shareScore) {
+  const pageUrl = /^https?:/.test(location.href) ? location.href.split('#')[0] : '';
+  const url = CFG.appUrl || pageUrl;
+  const modeTag = dailyMode ? ' (челлендж дня)' : '';
+  const text = `Я набрал ${shareScore} очков в «МУТАНТЕ»${modeTag} 🧬🐍 Длина ${snake ? snake.length : 3}, мутаций ${mutationsCount}. Сможешь больше?`;
+  return { text, url };
+}
 function shareRun() {
-  if (best <= 0) {
+  const shareScore = (state === 'over' || state === 'dying') ? score : best;
+  if (shareScore <= 0) {
     say('Сначала набери хоть одно очко.');
     return;
   }
-  const pageUrl = /^https?:/.test(location.href) ? location.href.split('#')[0] : '';
-  const url = CFG.appUrl || pageUrl;
-  const text = `Мой рекорд в «МУТАНТЕ» — ${best} очков 🧬🐍 Слабо побить?`;
-  track('share', { score: best });
+  const { text, url } = buildShare(shareScore);
+  track('share', { score: shareScore, daily: dailyMode });
   haptic('success');
 
   if (tg) {
@@ -343,10 +366,10 @@ function shareRun() {
   const full = text + (url ? '\n' + url : '');
   if (navigator.clipboard && navigator.clipboard.writeText) {
     navigator.clipboard.writeText(full)
-      .then(() => say('Скопировал. Вставляй куда хочешь.'))
-      .catch(() => say('Рекорд: ' + best));
+      .then(() => say('Скопировал. Брось другу вызов.'))
+      .catch(() => say('Счёт: ' + shareScore));
   } else {
-    say('Рекорд: ' + best);
+    say('Счёт: ' + shareScore);
   }
 }
 
@@ -356,7 +379,7 @@ let snake, dir, queue, food, acc, elapsed;
 let active = {};                  // id -> { until, dur }
 let portals = null;               // { a, b }
 let particles = [], popups = [];
-let score = 0, apples = 0;
+let score = 0, apples = 0, mutationsCount = 0;
 let best = Number(store.get('mutant.best', 0)) || 0;
 let recordThisRun = false;
 let lastFrame = 0, lastT = 1;
@@ -368,9 +391,12 @@ let muted = store.get('mutant.muted') === '1';
 let audioCtx = null;
 let lastMutation = null;
 let view = { w: 0, h: 0, cell: 0, dpr: 1 };
+let dailyMode = false;
+let dailyDate = '';
+let rngFn = Math.random;
 
 /* ---------- utils ---------- */
-const randInt = (n) => Math.floor(Math.random() * n);
+const randInt = (n) => Math.floor(rngFn() * n);
 const pick = (arr) => arr[randInt(arr.length)];
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -384,6 +410,32 @@ function lerpColor(a, b, t) {
 function fmtTime(ms) {
   const s = Math.floor(ms / 1000);
   return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+}
+function todayKey() {
+  const d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+function makeRng(seedStr) {
+  let h = 2166136261;
+  for (let i = 0; i < seedStr.length; i++) {
+    h ^= seedStr.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return function () {
+    h |= 0; h = h + 0x6D2B79F5 | 0;
+    let t = Math.imul(h ^ h >>> 15, 1 | h);
+    t ^= t + Math.imul(t ^ t >>> 7, 61 | t);
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+function dailyBestKey(date) { return 'mutant.dailyBest.' + date; }
+function getDailyBest(date) { return Number(store.get(dailyBestKey(date), 0)) || 0; }
+function setDailyBest(date, val) { store.set(dailyBestKey(date), val); }
+function updateDailyNote() {
+  const dk = todayKey();
+  const db = getDailyBest(dk);
+  const el = document.querySelector('#dailyNote');
+  if (el) el.textContent = db > 0 ? `Челлендж ${dk}: твой лучший — ${db}` : `Челлендж ${dk}: одинаковое поле для всех`;
 }
 
 /* ---------- audio ---------- */
@@ -510,6 +562,7 @@ function resetGame() {
   popups = [];
   score = 0;
   apples = 0;
+  mutationsCount = 0;
   recordThisRun = false;
   lastMutation = null;
   lastT = 1;
@@ -520,7 +573,11 @@ function resetGame() {
   rebuildChips();
 }
 
-function startGame() {
+function startGame(opts) {
+  const isDaily = !!(opts && opts.daily);
+  dailyMode = isDaily;
+  dailyDate = isDaily ? todayKey() : '';
+  rngFn = isDaily ? makeRng('mutant:' + dailyDate) : Math.random;
   ensureAudio();
   resetGame();
   state = 'playing';
@@ -528,8 +585,8 @@ function startGame() {
   showPanel(null);
   syncPauseBtn();
   sfx.start();
-  track('start');
-  say(pick(START_QUIPS));
+  track('start', { daily: dailyMode, date: dailyDate || undefined });
+  say(dailyMode ? 'Челлендж дня. У всех одно поле — покажи класс.' : pick(START_QUIPS));
 }
 function pauseGame() {
   if (state !== 'playing') return;
@@ -559,6 +616,7 @@ function showOver() {
   $('#finalScore').textContent = score;
   $('#finalLength').textContent = snake.length;
   $('#finalApples').textContent = apples;
+  $('#finalMutations').textContent = mutationsCount;
   $('#finalTime').textContent = fmtTime(elapsed);
   $('#overQuip').textContent = pick(score < 40
     ? ['Это была разминка. Наверное.', 'Ну… ты хотя бы попробовал.', 'Змейка 1 : Ты 0.']
@@ -569,14 +627,30 @@ function showOver() {
         : score < 450
           ? ['Официально: ты мутант.', 'Это уже не везение. Это стиль.', 'Змейка начинает тебя уважать.']
           : ['Ты сломал систему. Горжусь.', 'Рекорд? Я даже не знаю, что это теперь значит.', 'Слишком хорошо. Подозрительно.']);
+
+  let dailyNote = '';
+  if (dailyMode && dailyDate) {
+    const prev = getDailyBest(dailyDate);
+    if (score > prev) {
+      setDailyBest(dailyDate, score);
+      dailyNote = `Челлендж ${dailyDate}: новый личный топ — ${score}!`;
+    } else if (prev > 0) {
+      dailyNote = `Челлендж ${dailyDate}: лучший сегодня — ${prev}`;
+    } else {
+      dailyNote = `Челлендж ${dailyDate}: первый заход засчитан.`;
+    }
+  }
+  $('#overDaily').textContent = dailyNote;
+  updateDailyNote();
+
   $('#newBest').classList.toggle('hidden', !recordThisRun);
-  document.querySelector('#btnShare').disabled = best <= 0;
+  document.querySelector('#btnShare').disabled = score <= 0;
   active = {};
   portals = null;
   rebuildChips();
   showPanel('over');
   syncPauseBtn();
-  track('game_over', { score, apples, seconds: Math.round(elapsed / 1000), length: snake.length });
+  track('game_over', { score, apples, mutations: mutationsCount, seconds: Math.round(elapsed / 1000), length: snake.length, daily: dailyMode });
 }
 
 /* ---------- core loop ---------- */
@@ -660,6 +734,7 @@ function triggerMutation() {
     id = lastMutation === 'shrink' ? pick(TIMED) : 'shrink';
   }
   lastMutation = id;
+  mutationsCount++;
   const m = MUTATIONS[id];
 
   flash(m.color);
@@ -810,6 +885,7 @@ function showPanel(name) {
     return;
   }
   overlay.classList.add('show');
+  overlay.scrollTop = 0;
   for (const p of overlay.querySelectorAll('.panel')) {
     p.classList.toggle('hidden', p.id !== 'panel-' + name);
   }
@@ -842,13 +918,13 @@ window.addEventListener('keydown', (e) => {
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
 
   if (e.code === 'Space' || e.code === 'Enter') {
-    if (state === 'menu' || state === 'over') startGame();
+    if (state === 'menu' || state === 'over') startGame({ daily: dailyMode });
     else if (state === 'playing') pauseGame();
     else if (state === 'paused') resumeGame();
     return;
   }
   if (e.code === 'KeyR') {
-    if (state !== 'menu') startGame();
+    if (state !== 'menu') startGame({ daily: dailyMode });
     return;
   }
   if (e.code === 'Escape' || e.code === 'KeyP') { togglePause(); return; }
@@ -856,22 +932,61 @@ window.addEventListener('keydown', (e) => {
   if (KEYMAP[e.code]) turn(DIRS[KEYMAP[e.code]]);
 }, { passive: false });
 
+/* swipe / arc gesture: one continuous gesture can emit multiple turns */
 let touchStart = null;
-canvas.addEventListener('touchstart', (e) => {
+let touchAnchor = null;
+let touchLastDir = null;
+let touchTurns = 0;
+
+function dirFromDelta(dx, dy, threshold) {
+  const adx = Math.abs(dx), ady = Math.abs(dy);
+  if (Math.max(adx, ady) < threshold) return null;
+  if (adx > ady * 1.15) return { x: Math.sign(dx), y: 0, name: dx > 0 ? 'right' : 'left' };
+  if (ady > adx * 1.15) return { x: 0, y: Math.sign(dy), name: dy > 0 ? 'down' : 'up' };
+  return null; // ambiguous diagonal, wait for clearer segment
+}
+function resetTouch() {
+  touchStart = null;
+  touchAnchor = null;
+  touchLastDir = null;
+  touchTurns = 0;
+}
+
+const swipeSurface = document.querySelector('#board');
+swipeSurface.addEventListener('touchstart', (e) => {
+  if (e.target.closest('button')) return;
   const t = e.changedTouches[0];
   touchStart = { x: t.clientX, y: t.clientY };
+  touchAnchor = { x: t.clientX, y: t.clientY };
+  touchLastDir = null;
+  touchTurns = 0;
   ensureAudio();
 }, { passive: true });
-canvas.addEventListener('touchend', (e) => {
+
+swipeSurface.addEventListener('touchmove', (e) => {
+  if (!touchAnchor) return;
+  const t = e.changedTouches[0];
+  const seg = dirFromDelta(t.clientX - touchAnchor.x, t.clientY - touchAnchor.y, 22);
+  if (!seg) return;
+  if (seg.name !== touchLastDir) {
+    turn({ x: seg.x, y: seg.y });
+    touchLastDir = seg.name;
+    touchTurns++;
+  }
+  // Move anchor so the next segment is measured from the turn point.
+  touchAnchor = { x: t.clientX, y: t.clientY };
+}, { passive: true });
+
+swipeSurface.addEventListener('touchend', (e) => {
   if (!touchStart) return;
   const t = e.changedTouches[0];
-  const dx = t.clientX - touchStart.x;
-  const dy = t.clientY - touchStart.y;
-  touchStart = null;
-  if (Math.hypot(dx, dy) < 24) return;
-  if (Math.abs(dx) > Math.abs(dy)) turn({ x: Math.sign(dx), y: 0 });
-  else turn({ x: 0, y: Math.sign(dy) });
+  if (touchTurns === 0) {
+    const seg = dirFromDelta(t.clientX - touchStart.x, t.clientY - touchStart.y, 24);
+    if (seg) turn({ x: seg.x, y: seg.y });
+  }
+  resetTouch();
 }, { passive: true });
+swipeSurface.addEventListener('touchcancel', resetTouch, { passive: true });
 
 document.querySelectorAll('#dpad button').forEach((b) => {
   b.addEventListener('pointerdown', (e) => {
@@ -884,10 +999,11 @@ document.querySelectorAll('#dpad button').forEach((b) => {
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
 /* buttons */
-$('#btnStart').addEventListener('click', startGame);
-$('#btnAgain').addEventListener('click', startGame);
+$('#btnStart').addEventListener('click', () => startGame({ daily: false }));
+$('#btnDaily').addEventListener('click', () => startGame({ daily: true }));
+$('#btnAgain').addEventListener('click', () => startGame({ daily: dailyMode }));
 $('#btnResume').addEventListener('click', resumeGame);
-$('#btnRestartPause').addEventListener('click', startGame);
+$('#btnRestartPause').addEventListener('click', () => startGame({ daily: dailyMode }));
 $('#btnShare').addEventListener('click', shareRun);
 btnPause.addEventListener('click', () => {
   ensureAudio();
@@ -1261,6 +1377,7 @@ function init() {
   syncMuteBtn();
   syncPauseBtn();
   showPanel('start');
+  updateDailyNote();
   tgInit();
   resize();
   new ResizeObserver(resize).observe(canvas);
