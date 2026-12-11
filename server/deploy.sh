@@ -17,6 +17,7 @@ fi
 
 sudo install -d -o mutant -g mutant -m 0750 "$APP_DIR" "$DATA_DIR"
 sudo install -o mutant -g mutant -m 0644 "$SRC_DIR/app.py" "$APP_DIR/app.py"
+sudo install -o mutant -g mutant -m 0644 "$SRC_DIR/stats.py" "$APP_DIR/stats.py"
 sudo install -o root -g root -m 0644 "$SRC_DIR/mutant-api.service" /etc/systemd/system/mutant-api.service
 
 # Keep the certbot-modified vhost on later deploys. Remove it manually to regenerate.

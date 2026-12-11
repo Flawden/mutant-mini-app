@@ -75,6 +75,7 @@ cloudflared tunnel --url http://localhost:8080
 Код лежит в `server/`:
 
 - `server/app.py` — API на Python stdlib + SQLite, без pip-зависимостей.
+- `server/stats.py` — отчёт по воронке и лидерборду за N дней.
 - `server/mutant-api.service` — systemd-юнит с sandbox-настройками.
 - `server/nginx-mutant-api.conf` — HTTP-vhost, TLS добавляет certbot.
 - `server/deploy.sh` — идемпотентный деплой на сервер.
@@ -97,6 +98,19 @@ ssh lab 'cd /tmp/mutant-server && bash deploy.sh'
 - `POST /api/score` — результат забега. Сервер проверяет: счёт = 10..60 за яблоко, мутации = яблоки, темп яблок, диапазон даты, лимиты на IP и клиента; хранит личный лучший результат за день.
 - `POST /api/name` — смена имени в сегодняшних записях.
 - `POST /api/event` — аналитика (принимает JSON как `application/json` и `text/plain` для sendBeacon).
+
+### Отчёт по воронке
+
+```bash
+ssh lab
+sudo -u mutant python3 /opt/mutant-api/stats.py 7
+```
+
+Показывает открытия, старты, доигранные забеги, шаринги, вызовы, топы и уникальные IP по дням, топ-5 последнего дня, средний результат и состояние бэкапов. База открывается read-only.
+
+### Запуск и рост
+
+Готовые тексты для каналов, чатов и каталогов, план на 7 дней и ориентиры по метрикам — в [`LAUNCH.md`](LAUNCH.md).
 
 ### Включить проверку Telegram initData
 
