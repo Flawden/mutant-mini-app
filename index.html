@@ -4,6 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#04060b">
+<meta property="og:type" content="website">
+<meta property="og:title" content="МУТАНТ — змейка с мутациями">
+<meta property="og:description" content="Ешь яблоки, переживай мутации, бей рекорды. Челлендж дня и вызовы друзьям.">
+<meta property="og:image" content="https://flawden.github.io/mutant-mini-app/cover-640x360.png">
+<meta property="og:url" content="https://t.me/MutantAppBot/mutant_game">
+<meta name="twitter:card" content="summary_large_image">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <title>МУТАНТ — змейка с мутациями</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='88'%3E%F0%9F%A7%AC%3C/text%3E%3C/svg%3E">
@@ -85,6 +91,7 @@ canvas{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair}
   filter:drop-shadow(0 0 20px rgba(182,255,61,.22))}
 .logo .dot{color:var(--pink);-webkit-text-fill-color:var(--pink)}
 .tag{margin:10px 0 0;font-size:clamp(10px,1.7vh,13px);line-height:1.6;color:#9fb3a8;letter-spacing:.04em}
+body.has-challenge .tag,body.has-challenge .rules{display:none}
 .rules{margin:12px 0 0;font-size:clamp(10px,1.7vh,12.5px);line-height:1.65;color:#8ba095}
 .rules b{color:var(--lime);font-weight:700}
 .hint{margin:14px 0 0;font-size:10px;letter-spacing:.06em;color:#6f8579;line-height:1.7}
@@ -111,6 +118,40 @@ kbd{font:inherit;font-size:.85em;padding:1px 5px;border-radius:4px;background:rg
 .stats span{display:block;font-size:8px;letter-spacing:.14em;color:#6f8579;margin-bottom:5px}
 .stats b{font-size:15px;color:#e9fff1;font-variant-numeric:tabular-nums;font-weight:700}
 .daily-note{margin-top:10px;font-size:10px;letter-spacing:.08em;color:#8fd7c8;min-height:1.2em}
+.challenge-card{margin-top:12px;padding:10px 12px 11px;border-radius:14px;border:1px solid rgba(255,93,143,.35);
+  background:linear-gradient(180deg,rgba(255,93,143,.12),rgba(255,93,143,.03));line-height:1.25}
+.cc-kicker{display:block;font-size:8.5px;letter-spacing:.24em;color:#ff8fae;margin-bottom:2px}
+.cc-score{font-size:30px;font-weight:800;color:#ffdce6;text-shadow:0 0 22px rgba(255,93,143,.45);
+  font-variant-numeric:tabular-nums;margin-right:6px}
+.cc-text{font-size:10px;letter-spacing:.03em;color:#c9a7b2}
+.target-pill{position:absolute;top:10px;left:12px;z-index:6;padding:5px 11px;border-radius:999px;pointer-events:none;
+  font-size:9px;letter-spacing:.16em;color:#ffdce6;background:rgba(40,8,18,.72);border:1px solid rgba(255,93,143,.5);
+  -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.target-pill b{color:#fff;font-variant-numeric:tabular-nums}
+.challenge-result{margin-top:10px;font-size:10.5px;letter-spacing:.05em;color:#ffb3c8;line-height:1.45}
+.challenge-result.win{color:#b6ff3d}
+.linkrow{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 14px;margin-top:10px}
+.linkbtn{padding:4px 2px;border:0;border-bottom:1px dotted rgba(143,215,200,.35);background:none;cursor:pointer;
+  font:inherit;font-size:9.5px;letter-spacing:.1em;color:#8fd7c8;touch-action:manipulation}
+.linkbtn:hover{color:#d9fff2;border-bottom-color:rgba(182,255,61,.6)}
+.ach-score{font-size:clamp(30px,5vh,42px)}
+.ach-back-top{display:block;margin:2px auto 8px}
+.ach-list{display:flex;flex-direction:column;gap:6px;margin-top:4px;text-align:left}
+.ach-row{display:flex;align-items:center;gap:10px;padding:8px 11px;border-radius:12px;
+  background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07)}
+.ach-row.locked{opacity:.42;filter:grayscale(1)}
+.ach-row .ic{font-size:17px;line-height:1;width:22px;text-align:center;flex:0 0 22px}
+.ach-row .txt{display:flex;flex-direction:column;min-width:0}
+.ach-row .nm{font-size:11px;font-weight:700;color:#e9fff1;letter-spacing:.04em;line-height:1.25}
+.ach-row .ds{font-size:9px;color:#7f958a;letter-spacing:.02em;line-height:1.3;margin-top:1px}
+.ach-row .ok{margin-left:auto;color:#b6ff3d;font-size:11px}
+.ach-toast{position:fixed;left:50%;top:calc(var(--tg-safe-area-inset-top,env(safe-area-inset-top)) + 14px);
+  transform:translateX(-50%) translateY(-12px);z-index:60;padding:10px 15px;border-radius:14px;max-width:86vw;
+  background:rgba(8,16,14,.94);border:1px solid rgba(182,255,61,.45);box-shadow:0 10px 30px rgba(0,0,0,.45);
+  color:#e9fff1;font-size:11.5px;letter-spacing:.03em;opacity:0;pointer-events:none;text-align:center;
+  transition:opacity .25s,transform .25s}
+.ach-toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.ach-toast b{color:#b6ff3d}
 .badge{display:inline-block;margin-top:14px;padding:5px 13px;border-radius:999px;font-size:9.5px;letter-spacing:.18em;
   color:var(--gold);background:rgba(255,204,77,.1);border:1px solid rgba(255,204,77,.4);
   animation:badgePulse 1.6s ease-in-out infinite}
@@ -143,6 +184,9 @@ kbd{font:inherit;font-size:.85em;padding:1px 5px;border-radius:4px;background:rg
   .btn{margin-top:14px;padding:12px 30px}
   .btn.ghost{margin-top:6px;padding:9px 24px}
   .daily-note{margin-top:7px}
+  .challenge-card{margin-top:8px;padding:8px 10px}
+  .cc-score{font-size:25px}
+  .linkrow{margin-top:7px}
   .hint{margin-top:9px}
   .quip{margin-top:7px}
   .stats{margin-top:12px}
@@ -177,14 +221,24 @@ kbd{font:inherit;font-size:.85em;padding:1px 5px;border-radius:4px;background:rg
   <main class="board" id="board">
     <canvas id="game" aria-label="Игровое поле"></canvas>
     <div class="narrator" id="narrator" aria-live="polite"></div>
+    <div class="target-pill hidden" id="targetPill">🎯 ЦЕЛЬ <b id="targetValue">0</b></div>
 
     <div class="overlay" id="overlay">
       <section class="panel" id="panel-start">
         <div class="logo">МУТАНТ<span class="dot">.</span></div>
         <p class="tag">змейка, которая не может определиться</p>
         <p class="rules">Ешь яблоки. Каждое даёт <b>случайную мутацию</b> — от разгона до дыры в пространстве.</p>
+        <div class="challenge-card hidden" id="challengeCard">
+          <span class="cc-kicker">⚔️ ТЕБЯ ВЫЗВАЛИ</span>
+          <span class="cc-score" id="challengeScore">0</span>
+          <span class="cc-text">Побей этот счёт — и отправь ответный вызов.</span>
+        </div>
         <button class="btn" id="btnStart">ПОГНАЛИ</button>
         <button class="btn ghost" id="btnDaily">ЧЕЛЛЕНДЖ ДНЯ</button>
+        <div class="linkrow">
+          <button class="linkbtn" id="btnInvite">⚔️ вызов другу</button>
+          <button class="linkbtn" id="btnAch">🏆 <span id="achCount">0/11</span> · достижения</button>
+        </div>
         <p class="daily-note" id="dailyNote"></p>
         <p class="hint"><kbd>← ↑ ↓ →</kbd> / <kbd>WASD</kbd> · свайп или дуга · <kbd>Space</kbd> — пауза</p>
       </section>
@@ -209,16 +263,31 @@ kbd{font:inherit;font-size:.85em;padding:1px 5px;border-radius:4px;background:rg
           <div><span>ВРЕМЯ</span><b id="finalTime">0:00</b></div>
         </div>
         <p class="daily-note" id="overDaily"></p>
+        <p class="challenge-result hidden" id="overChallenge"></p>
         <div class="badge hidden" id="newBest">🏆 НОВЫЙ РЕКОРД</div>
         <button class="btn" id="btnAgain">ЕЩЁ РАЗ</button>
         <button class="btn ghost" id="btnShare">БРОСИТЬ ВЫЗОВ</button>
+        <div class="linkrow">
+          <button class="linkbtn hidden" id="btnStory">📸 в сторис</button>
+          <button class="linkbtn" id="btnAchOver">🏆 <span id="achCountOver">0/11</span> · достижения</button>
+        </div>
         <p class="hint"><kbd>Enter</kbd> — заново</p>
+      </section>
+
+      <section class="panel hidden" id="panel-ach">
+        <div class="over-kicker">ТВОЙ ПРОГРЕСС</div>
+        <div class="result-score ach-score" id="achProgress">0/11</div>
+        <button class="linkbtn ach-back-top" id="btnAchBackTop">← назад</button>
+        <div class="ach-list" id="achList"></div>
+        <button class="btn ghost" id="btnAchBack">НАЗАД</button>
       </section>
     </div>
   </main>
 
   <footer class="chips" id="chips"></footer>
 </div>
+
+<div class="ach-toast" id="achToast" aria-live="polite"></div>
 
 <div class="dpad" id="dpad" aria-hidden="true">
   <button class="dp up" data-dir="up" aria-label="Вверх">▲</button>
@@ -267,6 +336,9 @@ function tgVersionParts() {
   const txt = String((tg && tg.version) || '0');
   const m = txt.match(/^(\d+)\.(\d+)/);
   return m ? [Number(m[1]), Number(m[2])] : [0, 0];
+}
+function inTelegram() {
+  return !!(tg && (tg.initData || (tg.platform && tg.platform !== 'unknown')));
 }
 function tgAtLeast(major, minor) {
   const [a, b] = tgVersionParts();
@@ -337,23 +409,22 @@ function tgInit() {
   track('open', { platform: safe(() => tg.platform) || 'web' });
 }
 function buildShare(shareScore) {
-  const pageUrl = /^https?:/.test(location.href) ? location.href.split('#')[0] : '';
-  const url = CFG.appUrl || pageUrl;
+  const url = challengeLink(shareScore);
   const modeTag = dailyMode ? ' (челлендж дня)' : '';
-  const text = `Я набрал ${shareScore} очков в «МУТАНТЕ»${modeTag} 🧬🐍 Длина ${snake ? snake.length : 3}, мутаций ${mutationsCount}. Сможешь больше?`;
+  const len = snake ? snake.length : 3;
+  let text;
+  if (challengeWonRun && challengeTargetRun > 0) {
+    text = `⚔️ Я побил твой счёт ${challengeTargetRun} в «МУТАНТЕ»${modeTag}! Мой результат: ${shareScore} 🧬🐍 Ответишь?`;
+  } else {
+    text = `⚔️ Побей мой счёт: ${shareScore} очков в «МУТАНТЕ»${modeTag} 🧬🐍 Длина ${len}, мутаций ${mutationsCount}. Сможешь?`;
+  }
   return { text, url };
 }
-function shareRun() {
-  const shareScore = (state === 'over' || state === 'dying') ? score : best;
-  if (shareScore <= 0) {
-    say('Сначала набери хоть одно очко.');
-    return;
-  }
-  const { text, url } = buildShare(shareScore);
-  track('share', { score: shareScore, daily: dailyMode });
+function openShare(text, url, meta) {
+  track('share', meta || {});
   haptic('success');
 
-  if (tg) {
+  if (inTelegram()) {
     const shareUrl = 'https://t.me/share/url?url=' + encodeURIComponent(url || 'https://t.me') +
       '&text=' + encodeURIComponent(text);
     const ok = safe(() => { tg.openTelegramLink(shareUrl); return true; });
@@ -366,11 +437,54 @@ function shareRun() {
   const full = text + (url ? '\n' + url : '');
   if (navigator.clipboard && navigator.clipboard.writeText) {
     navigator.clipboard.writeText(full)
-      .then(() => say('Скопировал. Брось другу вызов.'))
-      .catch(() => say('Счёт: ' + shareScore));
+      .then(() => say('Скопировал. Отправь другу.'))
+      .catch(() => say('Ссылка: ' + (url || '')));
   } else {
-    say('Счёт: ' + shareScore);
+    say('Ссылка: ' + (url || ''));
   }
+}
+function shareInvite() {
+  const text = '🧬 «МУТАНТ» — змейка, где каждое яблоко меняет правила. Заходи на челлендж дня и побей мой рекорд.';
+  openShare(text, shareBase(), { invite: true });
+}
+function storySupported() {
+  const platform = (tg && tg.platform) || '';
+  return inTelegram() && (platform === 'ios' || platform === 'android') &&
+    tgAtLeast(7, 8) && typeof tg.shareToStory === 'function';
+}
+function shareStory() {
+  const shareScore = (state === 'over' || state === 'dying') ? score : best;
+  if (shareScore <= 0) { shareInvite(); return; }
+  if (!storySupported()) { shareRun(); return; }
+  const url = challengeLink(shareScore);
+  const modeTag = dailyMode ? ' (челлендж дня)' : '';
+  const text = challengeWonRun && challengeTargetRun > 0
+    ? `⚔️ Я побил счёт ${challengeTargetRun} — ${shareScore} очков${modeTag}! Ответишь?`
+    : `⚔️ Мой рекорд: ${shareScore} очков${modeTag}. Побьёшь?`;
+  let ok = false;
+  try {
+    tg.shareToStory('https://flawden.github.io/mutant-mini-app/story-1080x1920.png', {
+      text,
+      widget_link: { url, name: 'Играть' }
+    });
+    ok = true;
+  } catch (e) {}
+  track('share_story', { score: shareScore, daily: dailyMode, challenge: challengeTarget || undefined });
+  haptic('success');
+  if (!ok) {
+    say('Сторис — на телефоне. Открываю обычный шаринг…');
+    shareRun();
+  }
+}
+function initStoryBtn() {
+  const btn = document.querySelector('#btnStory');
+  if (btn) btn.classList.toggle('hidden', !storySupported());
+}
+function shareRun() {
+  const shareScore = (state === 'over' || state === 'dying') ? score : best;
+  if (shareScore <= 0) { shareInvite(); return; }
+  const { text, url } = buildShare(shareScore);
+  openShare(text, url, { score: shareScore, daily: dailyMode, challenge: challengeTarget || undefined });
 }
 
 /* ---------- state ---------- */
@@ -394,6 +508,12 @@ let view = { w: 0, h: 0, cell: 0, dpr: 1 };
 let dailyMode = false;
 let dailyDate = '';
 let rngFn = Math.random;
+let challengeTarget = 0;
+let challengeWonRun = false;
+let challengeTargetRun = 0;
+let achToastQueue = [];
+let achToastTimer = null;
+let achReturn = 'start';
 
 /* ---------- utils ---------- */
 const randInt = (n) => Math.floor(rngFn() * n);
@@ -434,8 +554,171 @@ function setDailyBest(date, val) { store.set(dailyBestKey(date), val); }
 function updateDailyNote() {
   const dk = todayKey();
   const db = getDailyBest(dk);
+  const st = activeStreak();
+  const suffix = st > 0 ? ` · 🔥 серия ${st}` : '';
   const el = document.querySelector('#dailyNote');
-  if (el) el.textContent = db > 0 ? `Челлендж ${dk}: твой лучший — ${db}` : `Челлендж ${dk}: одинаковое поле для всех`;
+  if (el) {
+    el.textContent = (db > 0 ? `Челлендж ${dk}: твой лучший — ${db}` : `Челлендж ${dk}: одинаковое поле для всех`) + suffix;
+  }
+}
+
+/* ---------- meta progress: challenges, streak, achievements ---------- */
+const ACHIEVEMENTS = [
+  { id: 'first',     icon: '🍎', name: 'Первый укус',        desc: 'Съешь первое яблоко' },
+  { id: 'r50',       icon: '🌱', name: 'Разогрев',           desc: '50 очков за игру' },
+  { id: 'r150',      icon: '🧬', name: 'Мутант со стажем',   desc: '150 очков за игру' },
+  { id: 'r300',      icon: '👑', name: 'Король поля',        desc: '300 очков за игру' },
+  { id: 'r500',      icon: '🚀', name: 'Сломал систему',     desc: '500 очков за игру' },
+  { id: 'mut5',      icon: '⚡', name: 'Пять мутаций',       desc: 'Переживи 5 мутаций за игру' },
+  { id: 'time120',   icon: '⏱️', name: 'Две минуты',         desc: 'Продержись 2 минуты' },
+  { id: 'daily',     icon: '📅', name: 'День за днём',       desc: 'Сыграй челлендж дня' },
+  { id: 'streak3',   icon: '🔥', name: 'Серия 3',            desc: '3 дня челленджа подряд' },
+  { id: 'streak7',   icon: '🌟', name: 'Серия 7',            desc: '7 дней челленджа подряд' },
+  { id: 'challenge', icon: '⚔️', name: 'Ответный удар',      desc: 'Побей счёт друга' }
+];
+
+function getStartParam() {
+  let p = '';
+  if (tg && tg.initDataUnsafe) p = tg.initDataUnsafe.start_param || '';
+  if (!p) {
+    const m = /[?&#](?:startapp|tgWebAppStartParam)=([^&#]+)/i.exec(location.search + location.hash);
+    if (m) { try { p = decodeURIComponent(m[1]); } catch (e) { p = ''; } }
+  }
+  return String(p || '');
+}
+function parseChallengeParam(p) {
+  const m = /^cs([1-9]\d{0,5})$/.exec(String(p || ''));
+  return m ? Number(m[1]) : 0;
+}
+function shareBase() {
+  if (tg && CFG.appUrl) return CFG.appUrl;
+  const m = /^https?:\/\/[^?#]+/.exec(location.href);
+  return m ? m[0] : (CFG.appUrl || 'https://t.me');
+}
+function challengeLink(value) {
+  const base = shareBase();
+  const n = Math.max(1, Math.min(999999, Math.round(Number(value) || 0)));
+  return base + (base.includes('?') ? '&' : '?') + 'startapp=cs' + n;
+}
+function syncChallengeUI() {
+  const on = challengeTarget > 0;
+  document.body.classList.toggle('has-challenge', on);
+  const card = document.querySelector('#challengeCard');
+  if (card) card.classList.toggle('hidden', !on);
+  if (on) {
+    document.querySelector('#challengeScore').textContent = challengeTarget;
+    document.querySelector('#targetValue').textContent = challengeTarget;
+  }
+  const pillOn = on && (state === 'playing' || state === 'paused');
+  document.querySelector('#targetPill').classList.toggle('hidden', !pillOn);
+}
+function keyToUTC(k) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(k || ''));
+  return m ? Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : NaN;
+}
+function getStreak() {
+  try {
+    const o = JSON.parse(store.get('mutant.streak', '') || 'null');
+    if (o && typeof o.last === 'string' && Number.isFinite(Number(o.count))) {
+      return { last: o.last, count: Number(o.count) };
+    }
+  } catch (e) {}
+  return { last: '', count: 0 };
+}
+function activeStreak() {
+  const s = getStreak();
+  if (!s.last || s.count < 1) return 0;
+  const diff = (keyToUTC(todayKey()) - keyToUTC(s.last)) / 86400000;
+  return diff === 0 || diff === 1 ? s.count : 0;
+}
+function registerDailyPlayed() {
+  const today = todayKey();
+  const s = getStreak();
+  if (s.last === today) return s.count;
+  const diff = (keyToUTC(today) - keyToUTC(s.last)) / 86400000;
+  const count = diff === 1 ? s.count + 1 : 1;
+  store.set('mutant.streak', JSON.stringify({ last: today, count }));
+  track('streak', { count });
+  if (count >= 3) unlockAch('streak3');
+  if (count >= 7) unlockAch('streak7');
+  return count;
+}
+function getAch() {
+  try {
+    const a = JSON.parse(store.get('mutant.ach', '[]') || '[]');
+    return Array.isArray(a) ? a.filter((x) => typeof x === 'string') : [];
+  } catch (e) { return []; }
+}
+function achOwned(id) { return getAch().includes(id); }
+function updateAchCounts() {
+  const label = getAch().length + '/' + ACHIEVEMENTS.length;
+  for (const sel of ['#achCount', '#achCountOver', '#achProgress']) {
+    const el = document.querySelector(sel);
+    if (el) el.textContent = label;
+  }
+}
+function unlockAch(id) {
+  const a = ACHIEVEMENTS.find((x) => x.id === id);
+  if (!a || achOwned(id)) return;
+  const owned = getAch();
+  owned.push(id);
+  store.set('mutant.ach', JSON.stringify(owned));
+  updateAchCounts();
+  track('achievement', { id });
+  haptic('success');
+  if (sfx.ach) sfx.ach();
+  achToastQueue.push(a);
+  if (!achToastTimer) showAchToast();
+}
+function showAchToast() {
+  const el = document.querySelector('#achToast');
+  const a = achToastQueue.shift();
+  if (!a) {
+    achToastTimer = null;
+    el.classList.remove('show');
+    return;
+  }
+  el.innerHTML = `<span style="margin-right:5px">${a.icon}</span> ДОСТИЖЕНИЕ: <b>${a.name}</b>`;
+  el.classList.add('show');
+  achToastTimer = setTimeout(() => {
+    el.classList.remove('show');
+    achToastTimer = setTimeout(() => { achToastTimer = null; showAchToast(); }, 240);
+  }, 1800);
+}
+function checkRunAchievements() {
+  if (apples >= 1) unlockAch('first');
+  if (score >= 50) unlockAch('r50');
+  if (score >= 150) unlockAch('r150');
+  if (score >= 300) unlockAch('r300');
+  if (score >= 500) unlockAch('r500');
+  if (mutationsCount >= 5) unlockAch('mut5');
+  if (elapsed >= 120000) unlockAch('time120');
+}
+function renderAchPanel() {
+  const owned = getAch();
+  updateAchCounts();
+  document.querySelector('#achList').innerHTML = ACHIEVEMENTS.map((a) => {
+    const got = owned.includes(a.id);
+    return `<div class="ach-row ${got ? '' : 'locked'}">` +
+      `<span class="ic">${a.icon}</span>` +
+      `<span class="txt"><span class="nm">${a.name}</span><span class="ds">${a.desc}</span></span>` +
+      `<span class="ok">${got ? '✓' : ''}</span></div>`;
+  }).join('');
+}
+function openAch(from) {
+  achReturn = from || 'start';
+  renderAchPanel();
+  showPanel('ach');
+}
+function closeAch() { showPanel(achReturn); }
+function initProgress() {
+  challengeTarget = parseChallengeParam(getStartParam());
+  if (challengeTarget > 0) {
+    track('challenge_open', { target: challengeTarget });
+    haptic('light');
+  }
+  updateAchCounts();
+  syncChallengeUI();
 }
 
 /* ---------- audio ---------- */
@@ -480,7 +763,8 @@ const sfx = {
   eat() { beep(620, 0.07, 'square', 0.06); beep(930, 0.1, 'square', 0.05, null, 0.05); },
   mutation() { beep(300, 0.08, 'sawtooth', 0.05); beep(600, 0.09, 'sawtooth', 0.045, null, 0.07); beep(900, 0.12, 'sine', 0.06, null, 0.15); },
   portal() { beep(240, 0.2, 'sine', 0.08, 1200); },
-  death() { beep(220, 0.55, 'sawtooth', 0.14, 45); beep(110, 0.7, 'square', 0.09, 30); noiseBurst(0.5, 0.1); }
+  death() { beep(220, 0.55, 'sawtooth', 0.14, 45); beep(110, 0.7, 'square', 0.09, 30); noiseBurst(0.5, 0.1); },
+  ach() { beep(660, 0.07, 'triangle', 0.1); beep(880, 0.07, 'triangle', 0.09, null, 0.07); beep(1180, 0.16, 'triangle', 0.1, null, 0.14); }
 };
 
 /* ---------- mutations ---------- */
@@ -578,15 +862,27 @@ function startGame(opts) {
   dailyMode = isDaily;
   dailyDate = isDaily ? todayKey() : '';
   rngFn = isDaily ? makeRng('mutant:' + dailyDate) : Math.random;
+  challengeWonRun = false;
+  challengeTargetRun = 0;
   ensureAudio();
+  if (isDaily) {
+    registerDailyPlayed();
+    unlockAch('daily');
+    updateDailyNote();
+  }
   resetGame();
   state = 'playing';
   document.body.dataset.state = 'playing';
   showPanel(null);
   syncPauseBtn();
+  syncChallengeUI();
   sfx.start();
-  track('start', { daily: dailyMode, date: dailyDate || undefined });
-  say(dailyMode ? 'Челлендж дня. У всех одно поле — покажи класс.' : pick(START_QUIPS));
+  track('start', { daily: dailyMode, date: dailyDate || undefined, challenge: challengeTarget || undefined });
+  say(dailyMode
+    ? 'Челлендж дня. У всех одно поле — покажи класс.'
+    : challengeTarget > 0
+      ? `Вызов: ${challengeTarget} очков. Покажи, чему научился.`
+      : pick(START_QUIPS));
 }
 function pauseGame() {
   if (state !== 'playing') return;
@@ -595,6 +891,7 @@ function pauseGame() {
   document.body.dataset.state = 'paused';
   showPanel('pause');
   syncPauseBtn();
+  syncChallengeUI();
 }
 function resumeGame() {
   if (state !== 'paused') return;
@@ -604,6 +901,7 @@ function resumeGame() {
   document.body.dataset.state = 'playing';
   showPanel(null);
   syncPauseBtn();
+  syncChallengeUI();
 }
 function togglePause() {
   if (state === 'playing') pauseGame();
@@ -643,6 +941,29 @@ function showOver() {
   $('#overDaily').textContent = dailyNote;
   updateDailyNote();
 
+  let challengeLine = '';
+  let challengeWin = false;
+  if (challengeTarget > 0) {
+    challengeWin = score >= challengeTarget;
+    challengeTargetRun = challengeTarget;
+    challengeWonRun = challengeWin;
+    challengeLine = challengeWin
+      ? `⚔️ Вызов пройден: ${score} ≥ ${challengeTarget}. Ты сильнее.`
+      : `⚔️ До цели ${challengeTarget - score} очк. Ещё попытка?`;
+    track(challengeWin ? 'challenge_win' : 'challenge_lose', { score, target: challengeTarget });
+    if (challengeWin) {
+      unlockAch('challenge');
+      haptic('success');
+      challengeTarget = 0;
+    }
+  }
+  $('#overChallenge').textContent = challengeLine;
+  $('#overChallenge').classList.toggle('hidden', !challengeLine);
+  $('#overChallenge').classList.toggle('win', challengeWin);
+
+  checkRunAchievements();
+  updateAchCounts();
+
   $('#newBest').classList.toggle('hidden', !recordThisRun);
   document.querySelector('#btnShare').disabled = score <= 0;
   active = {};
@@ -650,6 +971,7 @@ function showOver() {
   rebuildChips();
   showPanel('over');
   syncPauseBtn();
+  syncChallengeUI();
   track('game_over', { score, apples, mutations: mutationsCount, seconds: Math.round(elapsed / 1000), length: snake.length, daily: dailyMode });
 }
 
@@ -719,6 +1041,7 @@ function eat() {
     updateHud();
   }
   triggerMutation();
+  checkRunAchievements();
 }
 
 function triggerMutation() {
@@ -917,6 +1240,14 @@ window.addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
 
+  if (overlay.classList.contains('show') && !$('#panel-ach').classList.contains('hidden')) {
+    if (['Escape', 'Backspace', 'Enter', 'Space'].includes(e.code)) {
+      e.preventDefault();
+      closeAch();
+    }
+    return;
+  }
+
   if (e.code === 'Space' || e.code === 'Enter') {
     if (state === 'menu' || state === 'over') startGame({ daily: dailyMode });
     else if (state === 'playing') pauseGame();
@@ -1005,6 +1336,12 @@ $('#btnAgain').addEventListener('click', () => startGame({ daily: dailyMode }));
 $('#btnResume').addEventListener('click', resumeGame);
 $('#btnRestartPause').addEventListener('click', () => startGame({ daily: dailyMode }));
 $('#btnShare').addEventListener('click', shareRun);
+$('#btnStory').addEventListener('click', shareStory);
+$('#btnInvite').addEventListener('click', shareRun);
+$('#btnAch').addEventListener('click', () => openAch('start'));
+$('#btnAchOver').addEventListener('click', () => openAch('over'));
+$('#btnAchBack').addEventListener('click', closeAch);
+$('#btnAchBackTop').addEventListener('click', closeAch);
 btnPause.addEventListener('click', () => {
   ensureAudio();
   if (state === 'playing') pauseGame();
@@ -1378,6 +1715,8 @@ function init() {
   syncPauseBtn();
   showPanel('start');
   updateDailyNote();
+  initProgress();
+  initStoryBtn();
   tgInit();
   resize();
   new ResizeObserver(resize).observe(canvas);
