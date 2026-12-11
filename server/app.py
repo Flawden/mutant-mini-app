@@ -1,0 +1,543 @@
+#!/usr/bin/env python3
+"""МУТАНТ API: топ по дням + аналитика.
+
+Stdlib only: http.server + sqlite3. Designed to sit behind nginx on localhost.
+Environment:
+  PORT                 listen port (default 18086)
+  DATA_DIR             database directory (default /var/lib/mutant-api)
+  TELEGRAM_BOT_TOKEN   optional, enables Telegram initData validation
+"""
+
+import hashlib
+import hmac
+import json
+import os
+import re
+import sqlite3
+import sys
+import threading
+import time
+import traceback
+import urllib.parse
+from collections import deque
+from contextlib import closing
+from datetime import date, datetime, timedelta, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+PORT = int(os.environ.get("PORT", "18086"))
+DATA_DIR = os.environ.get("DATA_DIR", "/var/lib/mutant-api")
+BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+DB_PATH = os.path.join(DATA_DIR, "mutant.db")
+MAX_BODY = 16 * 1024
+DAY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+CLIENT_RE = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
+EVENT_RE = re.compile(r"^[a-z0-9_]{1,40}$")
+CONTROL_RE = re.compile(r"[\x00-\x1f\x7f\u200b-\u200f\u202a-\u202e\u2066-\u2069]")
+
+SCORE_MIN = 1
+SCORE_MAX = 200000
+DURATION_MAX = 6 * 3600
+
+db_lock = threading.Lock()
+
+
+def db():
+    conn = sqlite3.connect(DB_PATH, timeout=8)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA busy_timeout=8000")
+    return conn
+
+
+def init_db():
+    os.makedirs(DATA_DIR, exist_ok=True)
+    with closing(db()) as conn, conn:
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("PRAGMA synchronous=NORMAL")
+        conn.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS scores (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                day TEXT NOT NULL,
+                mode TEXT NOT NULL,
+                player_key TEXT NOT NULL,
+                client_id TEXT NOT NULL,
+                name TEXT NOT NULL,
+                score INTEGER NOT NULL,
+                apples INTEGER NOT NULL DEFAULT 0,
+                mutations INTEGER NOT NULL DEFAULT 0,
+                duration INTEGER NOT NULL DEFAULT 0,
+                verified INTEGER NOT NULL DEFAULT 0,
+                ts INTEGER NOT NULL,
+                UNIQUE(day, mode, player_key)
+            );
+            CREATE INDEX IF NOT EXISTS idx_scores_board
+                ON scores(day, mode, score DESC, ts ASC);
+            CREATE TABLE IF NOT EXISTS events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                ev TEXT NOT NULL,
+                props TEXT NOT NULL DEFAULT '{}',
+                ip_hash TEXT NOT NULL DEFAULT '',
+                ts INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_events_ev_ts ON events(ev, ts);
+            """
+        )
+
+
+def cleanup_events():
+    cutoff = int(time.time() * 1000) - 45 * 86400 * 1000
+    with closing(db()) as conn, conn:
+        conn.execute("DELETE FROM events WHERE ts < ?", (cutoff,))
+    with closing(db()) as conn:
+        conn.execute("PRAGMA wal_checkpoint(PASSIVE)")
+
+
+class RateLimiter:
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.hits = {}
+
+    def allow(self, key, limit, window):
+        now = time.monotonic()
+        with self.lock:
+            q = self.hits.get(key)
+            if q is None:
+                q = deque()
+                self.hits[key] = q
+            while q and now - q[0] > window:
+                q.popleft()
+            if len(q) >= limit:
+                return False
+            q.append(now)
+            if len(self.hits) > 5000:
+                for k in list(self.hits)[:1000]:
+                    if not self.hits[k]:
+                        del self.hits[k]
+            return True
+
+
+limiter = RateLimiter()
+
+
+def clean_text(value, limit):
+    s = CONTROL_RE.sub("", str(value or ""))
+    s = " ".join(s.split())
+    return s[:limit]
+
+
+def valid_day(value, past_days=3, future_days=1):
+    if not isinstance(value, str) or not DAY_RE.match(value):
+        return None
+    try:
+        d = date.fromisoformat(value)
+    except ValueError:
+        return None
+    today = datetime.now(timezone.utc).date()
+    if d < today - timedelta(days=past_days) or d > today + timedelta(days=future_days):
+        return None
+    return d.isoformat()
+
+
+def read_day(value):
+    if not isinstance(value, str) or not DAY_RE.match(value):
+        return None
+    try:
+        return date.fromisoformat(value).isoformat()
+    except ValueError:
+        return None
+
+
+def verify_init_data(raw):
+    """Returns (telegram_user_or_None, verified_bool)."""
+    if not BOT_TOKEN or not isinstance(raw, str) or not raw or len(raw) > 8192:
+        return None, False
+    try:
+        pairs = urllib.parse.parse_qsl(raw, keep_blank_values=True, strict_parsing=False)
+        vals = {}
+        for k, v in pairs:
+            vals.setdefault(k, v)
+        received = vals.pop("hash", "")
+        if not received:
+            return None, False
+        check = "\n".join(f"{k}={vals[k]}" for k in sorted(vals))
+        secret = hmac.new(b"WebAppData", BOT_TOKEN.encode(), hashlib.sha256).digest()
+        calc = hmac.new(secret, check.encode(), hashlib.sha256).hexdigest()
+        if not hmac.compare_digest(calc, received):
+            return None, False
+        try:
+            auth_date = int(vals.get("auth_date", "0"))
+        except ValueError:
+            return None, False
+        if abs(time.time() - auth_date) > 86400:
+            return None, False
+        user = json.loads(vals.get("user", "null"))
+        if not isinstance(user, dict) or not user.get("id"):
+            return None, False
+        return user, True
+    except Exception:
+        return None, False
+
+
+def sanitize_name(raw, fallback="Игрок"):
+    s = clean_text(raw, 40)
+    s = re.sub(r"<[^>]{0,40}>", "", s)
+    s = s.replace("<", "").replace(">", "").replace("&", "")
+    s = clean_text(s, 20)
+    return s or fallback
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "MutantAPI/1.0"
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, fmt, *args):
+        sys.stderr.write("%s - %s\n" % (self.address_string(), fmt % args))
+
+    # ---------- helpers ----------
+    def cors(self):
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("Access-Control-Max-Age", "86400")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Cache-Control", "no-store")
+
+    def send_json(self, code, obj):
+        body = json.dumps(obj, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        self.send_response(code)
+        self.cors()
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
+
+    def read_json(self):
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            return None, "bad length"
+        if length <= 0 or length > MAX_BODY:
+            return None, "bad body size"
+        raw = self.rfile.read(length)
+        try:
+            obj = json.loads(raw.decode("utf-8"))
+        except Exception:
+            return None, "bad json"
+        if not isinstance(obj, dict):
+            return None, "bad payload"
+        return obj, None
+
+    def client_ip(self):
+        peer = self.client_address[0]
+        if peer in ("127.0.0.1", "::1"):
+            real = clean_text(self.headers.get("X-Real-IP", ""), 64)
+            if real:
+                return real
+        return peer
+
+    def ip_hash(self):
+        return hashlib.sha256(self.client_ip().encode()).hexdigest()[:16]
+
+    def allowed(self, bucket, limit, window):
+        return limiter.allow(bucket + ":" + self.client_ip(), limit, window)
+
+    # ---------- routes ----------
+    def do_OPTIONS(self):
+        self.send_response(204)
+        self.cors()
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def do_HEAD(self):
+        self.do_GET()
+
+    def do_GET(self):
+        parsed = urllib.parse.urlparse(self.path)
+        path = parsed.path.rstrip("/") or "/"
+        qs = urllib.parse.parse_qs(parsed.query)
+        try:
+            if path == "/api/health":
+                return self.health()
+            if path == "/api/top":
+                return self.top(qs)
+            return self.send_json(404, {"error": "not found"})
+        except Exception:
+            traceback.print_exc()
+            return self.send_json(500, {"error": "server error"})
+
+    def do_POST(self):
+        path = urllib.parse.urlparse(self.path).path.rstrip("/") or "/"
+        try:
+            if path == "/api/score":
+                return self.score()
+            if path == "/api/name":
+                return self.rename()
+            if path == "/api/event":
+                return self.event()
+            return self.send_json(404, {"error": "not found"})
+        except Exception:
+            traceback.print_exc()
+            return self.send_json(500, {"error": "server error"})
+
+    def health(self):
+        with closing(db()) as conn, conn:
+            scores = conn.execute("SELECT COUNT(*) FROM scores").fetchone()[0]
+            events = conn.execute("SELECT COUNT(*) FROM events").fetchone()[0]
+        return self.send_json(200, {
+            "ok": True,
+            "version": "1.0",
+            "scores": scores,
+            "events": events,
+            "verified_scores": bool(BOT_TOKEN),
+            "ts": int(time.time()),
+        })
+
+    def top(self, qs):
+        mode = (qs.get("mode", ["classic"])[0] or "classic").lower()
+        if mode not in ("classic", "daily"):
+            return self.send_json(400, {"error": "bad mode"})
+        day = read_day(qs.get("day", [""])[0]) or datetime.now(timezone.utc).date().isoformat()
+        try:
+            limit = max(1, min(50, int(qs.get("limit", ["20"])[0])))
+        except ValueError:
+            limit = 20
+        pid = clean_text(qs.get("pid", [""])[0], 64)
+        if pid and not CLIENT_RE.match(pid):
+            pid = ""
+
+        with closing(db()) as conn, conn:
+            total = conn.execute(
+                "SELECT COUNT(*) FROM scores WHERE day=? AND mode=?", (day, mode)
+            ).fetchone()[0]
+            rows = conn.execute(
+                """
+                SELECT name, score, apples, mutations, ts, verified,
+                       ROW_NUMBER() OVER (ORDER BY score DESC, ts ASC) AS rn
+                FROM scores WHERE day=? AND mode=?
+                ORDER BY score DESC, ts ASC LIMIT ?
+                """,
+                (day, mode, limit),
+            ).fetchall()
+            me = None
+            if pid:
+                me_row = conn.execute(
+                    """
+                    SELECT name, score, ts, verified FROM scores
+                    WHERE day=? AND mode=? AND client_id=?
+                    ORDER BY score DESC, ts ASC LIMIT 1
+                    """,
+                    (day, mode, pid),
+                ).fetchone()
+                if me_row:
+                    better = conn.execute(
+                        """
+                        SELECT COUNT(*) FROM scores
+                        WHERE day=? AND mode=? AND (score>? OR (score=? AND ts<?))
+                        """,
+                        (day, mode, me_row["score"], me_row["score"], me_row["ts"]),
+                    ).fetchone()[0]
+                    me = {
+                        "name": me_row["name"],
+                        "score": me_row["score"],
+                        "rank": better + 1,
+                        "verified": bool(me_row["verified"]),
+                    }
+
+        entries = [
+            {
+                "rank": r["rn"],
+                "name": r["name"],
+                "score": r["score"],
+                "apples": r["apples"],
+                "mutations": r["mutations"],
+                "verified": bool(r["verified"]),
+            }
+            for r in rows
+        ]
+        return self.send_json(200, {
+            "day": day,
+            "mode": mode,
+            "total": total,
+            "entries": entries,
+            "me": me,
+        })
+
+    def score(self):
+        if not self.allowed("score-ip", 80, 3600):
+            return self.send_json(429, {"error": "too many requests"})
+        body, err = self.read_json()
+        if err:
+            return self.send_json(400, {"error": err})
+
+        mode = str(body.get("mode", "classic")).lower()
+        if mode not in ("classic", "daily"):
+            return self.send_json(400, {"error": "bad mode"})
+        day = valid_day(body.get("day"))
+        if not day:
+            return self.send_json(400, {"error": "bad day"})
+
+        try:
+            score = int(body.get("score"))
+            apples = int(body.get("apples"))
+            mutations = int(body.get("mutations"))
+            duration = int(body.get("duration"))
+        except (TypeError, ValueError):
+            return self.send_json(400, {"error": "bad numbers"})
+
+        if not (SCORE_MIN <= score <= SCORE_MAX):
+            return self.send_json(422, {"error": "score out of range"})
+        if not (0 <= apples <= 5000) or not (0 <= mutations <= 5000):
+            return self.send_json(422, {"error": "stats out of range"})
+        if not (1 <= duration <= DURATION_MAX):
+            return self.send_json(422, {"error": "duration out of range"})
+
+        # Every apple is worth 10..60 points and adds one mutation.
+        if apples < 1 or score < apples * 10 or score > apples * 60:
+            return self.send_json(422, {"error": "implausible score"})
+        if abs(mutations - apples) > 2:
+            return self.send_json(422, {"error": "implausible mutations"})
+        if apples > duration * 12 + 5:
+            return self.send_json(422, {"error": "implausible pace"})
+
+        client_id = clean_text(body.get("clientId", ""), 64)
+        if not CLIENT_RE.match(client_id):
+            return self.send_json(400, {"error": "bad clientId"})
+        if not self.allowed("score-client:" + client_id, 30, 3600):
+            return self.send_json(429, {"error": "too many requests"})
+
+        user, verified = verify_init_data(body.get("initData", ""))
+        if verified and user:
+            player_key = "tg:" + str(user.get("id"))
+            fallback_name = clean_text(user.get("first_name", ""), 20) or "Игрок"
+        else:
+            player_key = "anon:" + hashlib.sha256(client_id.encode()).hexdigest()[:32]
+            fallback_name = "Игрок"
+        name = sanitize_name(body.get("name"), fallback_name)
+
+        now_ms = int(time.time() * 1000)
+        with db_lock, closing(db()) as conn, conn:
+            row = conn.execute(
+                "SELECT score FROM scores WHERE day=? AND mode=? AND player_key=?",
+                (day, mode, player_key),
+            ).fetchone()
+            improved = row is None or score > row["score"]
+            if improved:
+                conn.execute(
+                    """
+                    INSERT INTO scores
+                        (day, mode, player_key, client_id, name, score, apples,
+                         mutations, duration, verified, ts)
+                    VALUES (?,?,?,?,?,?,?,?,?,?,?)
+                    ON CONFLICT(day, mode, player_key) DO UPDATE SET
+                        client_id=excluded.client_id,
+                        name=excluded.name,
+                        score=excluded.score,
+                        apples=excluded.apples,
+                        mutations=excluded.mutations,
+                        duration=excluded.duration,
+                        verified=excluded.verified,
+                        ts=excluded.ts
+                    """,
+                    (day, mode, player_key, client_id, name, score, apples,
+                     mutations, duration, 1 if verified else 0, now_ms),
+                )
+            best_row = conn.execute(
+                "SELECT score, ts FROM scores WHERE day=? AND mode=? AND player_key=?",
+                (day, mode, player_key),
+            ).fetchone()
+            best_score = best_row["score"]
+            best_ts = best_row["ts"]
+            better = conn.execute(
+                """
+                SELECT COUNT(*) FROM scores
+                WHERE day=? AND mode=? AND (score>? OR (score=? AND ts<?))
+                """,
+                (day, mode, best_score, best_score, best_ts),
+            ).fetchone()[0]
+            total = conn.execute(
+                "SELECT COUNT(*) FROM scores WHERE day=? AND mode=?", (day, mode)
+            ).fetchone()[0]
+
+        return self.send_json(200, {
+            "ok": True,
+            "improved": bool(improved),
+            "best": best_score,
+            "rank": better + 1,
+            "total": total,
+            "verified": bool(verified),
+        })
+
+    def rename(self):
+        if not self.allowed("name-ip", 80, 3600):
+            return self.send_json(429, {"error": "too many requests"})
+        body, err = self.read_json()
+        if err:
+            return self.send_json(400, {"error": err})
+        day = valid_day(body.get("day"))
+        if not day:
+            return self.send_json(400, {"error": "bad day"})
+        client_id = clean_text(body.get("clientId", ""), 64)
+        if not CLIENT_RE.match(client_id):
+            return self.send_json(400, {"error": "bad clientId"})
+        user, verified = verify_init_data(body.get("initData", ""))
+        fallback = "Игрок"
+        if verified and user:
+            fallback = clean_text(user.get("first_name", ""), 20) or fallback
+        name = sanitize_name(body.get("name"), fallback)
+        with db_lock, closing(db()) as conn, conn:
+            if verified and user:
+                player_key = "tg:" + str(user.get("id"))
+                cur = conn.execute(
+                    "UPDATE scores SET name=? WHERE day=? AND (player_key=? OR client_id=?)",
+                    (name, day, player_key, client_id),
+                )
+            else:
+                cur = conn.execute(
+                    "UPDATE scores SET name=? WHERE day=? AND client_id=?",
+                    (name, day, client_id),
+                )
+        return self.send_json(200, {"ok": True, "updated": cur.rowcount})
+
+    def event(self):
+        if not self.allowed("event-ip", 180, 60) or not self.allowed("event-ip-hour", 1200, 3600):
+            return self.send_json(429, {"error": "too many requests"})
+        body, err = self.read_json()
+        if err:
+            return self.send_json(400, {"error": err})
+        ev = clean_text(body.get("ev"), 40)
+        if not EVENT_RE.match(ev):
+            return self.send_json(400, {"error": "bad event"})
+        props = body.get("props")
+        if not isinstance(props, dict):
+            props = {}
+        try:
+            props_json = json.dumps(props, ensure_ascii=False, separators=(",", ":"))[:2000]
+        except Exception:
+            props_json = "{}"
+        with closing(db()) as conn, conn:
+            conn.execute(
+                "INSERT INTO events (ev, props, ip_hash, ts) VALUES (?,?,?,?)",
+                (ev, props_json, self.ip_hash(), int(time.time() * 1000)),
+            )
+        return self.send_json(200, {"ok": True})
+
+
+def main():
+    init_db()
+    cleanup_events()
+    server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
+    server.daemon_threads = True
+    print(f"mutant-api listening on 127.0.0.1:{PORT}, db={DB_PATH}", flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+
+
+if __name__ == "__main__":
+    main()
+

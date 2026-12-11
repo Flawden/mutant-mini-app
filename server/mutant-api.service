@@ -1,0 +1,28 @@
+[Unit]
+Description=MUTANT mini app API (leaderboard + analytics)
+After=network.target
+
+[Service]
+Type=simple
+User=mutant
+Group=mutant
+WorkingDirectory=/opt/mutant-api
+Environment=PORT=18086
+Environment=DATA_DIR=/var/lib/mutant-api
+EnvironmentFile=-/etc/mutant-api.env
+ExecStart=/usr/bin/python3 /opt/mutant-api/app.py
+Restart=on-failure
+RestartSec=3
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/mutant-api
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target

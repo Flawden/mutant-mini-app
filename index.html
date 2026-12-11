@@ -152,6 +152,29 @@ kbd{font:inherit;font-size:.85em;padding:1px 5px;border-radius:4px;background:rg
   transition:opacity .25s,transform .25s}
 .ach-toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 .ach-toast b{color:#b6ff3d}
+.lb-sub{margin-top:2px;font-size:9.5px;letter-spacing:.14em;color:#8fd7c8}
+.lb-tabs{display:flex;justify-content:center;gap:6px;margin-top:12px}
+.lb-tab{padding:7px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.035);
+  color:#8ba095;font:inherit;font-size:9px;letter-spacing:.14em;cursor:pointer;touch-action:manipulation}
+.lb-tab.active{color:#07130a;background:linear-gradient(115deg,#b6ff3d,#3ef0d4);border-color:transparent;font-weight:700}
+.lb-list{display:flex;flex-direction:column;gap:4px;margin-top:10px;max-height:min(44vh,300px);overflow-y:auto;
+  overscroll-behavior:contain;text-align:left;padding-right:2px}
+.lb-row{display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:10px;
+  background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.06)}
+.lb-row.me{border-color:rgba(182,255,61,.45);background:rgba(182,255,61,.08)}
+.lb-rank{flex:0 0 26px;text-align:right;font-size:10.5px;color:#6f8579;font-variant-numeric:tabular-nums}
+.lb-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  font-size:11px;letter-spacing:.03em;color:#dfffe6}
+.lb-score{font-size:12px;font-weight:700;color:#b6ff3d;font-variant-numeric:tabular-nums}
+.lb-empty{padding:18px 10px;text-align:center;font-size:10.5px;line-height:1.5;color:#7f958a;
+  border:1px dashed rgba(255,255,255,.12);border-radius:12px}
+.lb-me{margin-top:9px;font-size:9.5px;letter-spacing:.06em;color:#8fd7c8;min-height:1.2em}
+.lb-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 14px;margin-top:8px}
+.name-edit{display:flex;gap:6px;justify-content:center;margin-top:10px}
+.name-edit input{width:min(190px,58vw);padding:9px 11px;border-radius:10px;border:1px solid rgba(182,255,61,.3);
+  background:rgba(255,255,255,.05);color:#e9fff1;font:inherit;font-size:11px;letter-spacing:.04em;outline:none}
+.name-edit input:focus{border-color:rgba(182,255,61,.65);box-shadow:0 0 0 2px rgba(182,255,61,.1)}
+.name-edit .btn{margin-top:0;padding:9px 14px;font-size:9px;letter-spacing:.1em}
 .badge{display:inline-block;margin-top:14px;padding:5px 13px;border-radius:999px;font-size:9.5px;letter-spacing:.18em;
   color:var(--gold);background:rgba(255,204,77,.1);border:1px solid rgba(255,204,77,.4);
   animation:badgePulse 1.6s ease-in-out infinite}
@@ -186,8 +209,9 @@ kbd{font:inherit;font-size:.85em;padding:1px 5px;border-radius:4px;background:rg
   .daily-note{margin-top:7px}
   .challenge-card{margin-top:8px;padding:8px 10px}
   .cc-score{font-size:25px}
-  .linkrow{margin-top:7px}
-  .hint{margin-top:9px}
+  .linkrow{margin-top:7px;gap:2px 10px}
+  .ach-label{display:none}
+  .hint{margin-top:6px}
   .quip{margin-top:7px}
   .stats{margin-top:12px}
   .badge{margin-top:10px}
@@ -237,7 +261,8 @@ kbd{font:inherit;font-size:.85em;padding:1px 5px;border-radius:4px;background:rg
         <button class="btn ghost" id="btnDaily">ЧЕЛЛЕНДЖ ДНЯ</button>
         <div class="linkrow">
           <button class="linkbtn" id="btnInvite">⚔️ вызов другу</button>
-          <button class="linkbtn" id="btnAch">🏆 <span id="achCount">0/11</span> · достижения</button>
+          <button class="linkbtn" id="btnTop">🌍 топ дня</button>
+          <button class="linkbtn" id="btnAch" title="Достижения" aria-label="Достижения">🏆 <span id="achCount">0/11</span><span class="ach-label"> · достижения</span></button>
         </div>
         <p class="daily-note" id="dailyNote"></p>
         <p class="hint"><kbd>← ↑ ↓ →</kbd> / <kbd>WASD</kbd> · свайп или дуга · <kbd>Space</kbd> — пауза</p>
@@ -264,12 +289,14 @@ kbd{font:inherit;font-size:.85em;padding:1px 5px;border-radius:4px;background:rg
         </div>
         <p class="daily-note" id="overDaily"></p>
         <p class="challenge-result hidden" id="overChallenge"></p>
+        <p class="daily-note lb-note hidden" id="overRank"></p>
         <div class="badge hidden" id="newBest">🏆 НОВЫЙ РЕКОРД</div>
         <button class="btn" id="btnAgain">ЕЩЁ РАЗ</button>
         <button class="btn ghost" id="btnShare">БРОСИТЬ ВЫЗОВ</button>
         <div class="linkrow">
           <button class="linkbtn hidden" id="btnStory">📸 в сторис</button>
-          <button class="linkbtn" id="btnAchOver">🏆 <span id="achCountOver">0/11</span> · достижения</button>
+          <button class="linkbtn" id="btnTopOver">🌍 топ дня</button>
+          <button class="linkbtn" id="btnAchOver" title="Достижения" aria-label="Достижения">🏆 <span id="achCountOver">0/11</span><span class="ach-label"> · достижения</span></button>
         </div>
         <p class="hint"><kbd>Enter</kbd> — заново</p>
       </section>
@@ -280,6 +307,27 @@ kbd{font:inherit;font-size:.85em;padding:1px 5px;border-radius:4px;background:rg
         <button class="linkbtn ach-back-top" id="btnAchBackTop">← назад</button>
         <div class="ach-list" id="achList"></div>
         <button class="btn ghost" id="btnAchBack">НАЗАД</button>
+      </section>
+
+      <section class="panel hidden" id="panel-top">
+        <div class="over-kicker">ТОП ДНЯ</div>
+        <div class="lb-sub" id="topDay">сегодня</div>
+        <div class="lb-tabs" id="topTabs">
+          <button class="lb-tab active" data-mode="classic">⚡ КЛАССИКА</button>
+          <button class="lb-tab" data-mode="daily">📅 ЧЕЛЛЕНДЖ</button>
+        </div>
+        <div class="lb-list" id="topList"><div class="lb-empty">Загрузка…</div></div>
+        <p class="lb-me" id="topMe"></p>
+        <div class="lb-actions">
+          <button class="linkbtn" id="btnTopRefresh">↻ обновить</button>
+          <button class="linkbtn" id="btnTopName">✏️ имя</button>
+          <button class="linkbtn" id="btnTopBackTop">← назад</button>
+        </div>
+        <div class="name-edit hidden" id="nameEdit">
+          <input id="nameInput" maxlength="20" autocomplete="off" spellcheck="false" placeholder="Твоё имя">
+          <button class="btn ghost" id="btnNameSave">ОК</button>
+        </div>
+        <button class="btn ghost" id="btnTopBack">НАЗАД</button>
       </section>
     </div>
   </main>
@@ -327,9 +375,13 @@ const store = {
 const CFG = {
   // После публикации вставь ссылку вида https://t.me/твой_бот/короткое_имя
   appUrl: 'https://t.me/MutantAppBot/mutant_game',
-  // Необязательно: HTTPS-endpoint для аналитики (POST через sendBeacon)
-  analyticsUrl: ''
+  // Наш API на сервере: топ дня и аналитика.
+  apiUrl: 'https://mutant-api.2-26-67-21.sslip.io',
+  analyticsUrl: 'https://mutant-api.2-26-67-21.sslip.io/api/event'
 };
+function apiUrl(path) {
+  return String(CFG.apiUrl || '').replace(/\/+$/, '') + path;
+}
 const tg = (window.Telegram && window.Telegram.WebApp) ? window.Telegram.WebApp : null;
 
 function tgVersionParts() {
@@ -350,9 +402,22 @@ function safe(fn) {
 function track(ev, props) {
   const payload = { ev, props: props || {}, ts: Date.now() };
   try { (window.__events = window.__events || []).push(payload); } catch (e) {}
-  if (CFG.analyticsUrl && navigator.sendBeacon) {
-    try { navigator.sendBeacon(CFG.analyticsUrl, JSON.stringify(payload)); } catch (e) {}
-  }
+  if (!CFG.analyticsUrl) return;
+  const body = JSON.stringify(payload);
+  try {
+    if (navigator.sendBeacon) {
+      const blob = new Blob([body], { type: 'text/plain;charset=UTF-8' });
+      if (navigator.sendBeacon(CFG.analyticsUrl, blob)) return;
+    }
+  } catch (e) {}
+  try {
+    fetch(CFG.analyticsUrl, {
+      method: 'POST',
+      body,
+      keepalive: true,
+      headers: { 'Content-Type': 'text/plain;charset=UTF-8' }
+    }).catch(() => {});
+  } catch (e) {}
 }
 function haptic(kind) {
   if (!tg || !tg.HapticFeedback || !tgAtLeast(6, 1)) return;
@@ -514,6 +579,11 @@ let challengeTargetRun = 0;
 let achToastQueue = [];
 let achToastTimer = null;
 let achReturn = 'start';
+let scoreSubmitted = false;
+let runId = 0;
+let topMode = 'classic';
+let topReturn = 'start';
+let topLoadSeq = 0;
 
 /* ---------- utils ---------- */
 const randInt = (n) => Math.floor(rngFn() * n);
@@ -721,6 +791,222 @@ function initProgress() {
   syncChallengeUI();
 }
 
+/* ---------- leaderboard ---------- */
+function clientId() {
+  let id = String(store.get('mutant.pid', '') || '');
+  if (!/^[A-Za-z0-9_-]{8,64}$/.test(id)) {
+    id = 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+    store.set('mutant.pid', id);
+  }
+  return id;
+}
+function sanitizeNameClient(raw) {
+  return String(raw || '')
+    .replace(/[\x00-\x1f\x7f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, ' ')
+    .replace(/<[^>]*>/g, '')
+    .replace(/[<>&]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 20);
+}
+function playerName() {
+  const custom = sanitizeNameClient(store.get('mutant.name', ''));
+  if (custom) return custom;
+  const u = tg && tg.initDataUnsafe && tg.initDataUnsafe.user;
+  const first = u && u.first_name ? sanitizeNameClient(u.first_name) : '';
+  if (first) return first;
+  return 'Игрок ' + clientId().slice(-4).toUpperCase();
+}
+const HTML_ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+function escapeHtml(v) {
+  return String(v == null ? '' : v).replace(/[&<>"']/g, (c) => HTML_ESC[c]);
+}
+function pluralRu(n, one, few, many) {
+  const a = Math.abs(n) % 100;
+  const b = a % 10;
+  if (a > 10 && a < 20) return many;
+  if (b > 1 && b < 5) return few;
+  if (b === 1) return one;
+  return many;
+}
+function apiFetch(path, opts, timeoutMs) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs || 8000);
+  const o = Object.assign({ cache: 'no-store' }, opts || {}, { signal: ctrl.signal });
+  return fetch(apiUrl(path), o).finally(() => clearTimeout(timer));
+}
+function submitScore() {
+  if (scoreSubmitted || score < 10 || apples < 1) return null;
+  scoreSubmitted = true;
+  const myRun = runId;
+  const day = dailyMode && dailyDate ? dailyDate : todayKey();
+  const payload = {
+    day,
+    mode: dailyMode ? 'daily' : 'classic',
+    score,
+    apples,
+    mutations: mutationsCount,
+    duration: Math.max(1, Math.round(elapsed / 1000)),
+    name: playerName(),
+    clientId: clientId(),
+    initData: (tg && tg.initData) || ''
+  };
+  const rankEl = $('#overRank');
+  if (rankEl) { rankEl.textContent = ''; rankEl.classList.add('hidden'); }
+  return apiFetch('/api/score', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+    keepalive: true
+  }).then((r) => (r.ok ? r.json() : null)).then((res) => {
+    if (!res || !res.ok || myRun !== runId) return res;
+    if (rankEl) {
+      rankEl.textContent = `🌍 #${res.rank} из ${res.total} в топе ${dailyMode ? 'челленджа' : 'классики'} · лучший ${res.best}`;
+      rankEl.classList.remove('hidden');
+    }
+    track('score_submit', {
+      rank: res.rank,
+      total: res.total,
+      improved: res.improved,
+      daily: dailyMode
+    });
+    return res;
+  }).catch(() => null);
+}
+function syncTopTabs() {
+  document.querySelectorAll('#topTabs .lb-tab').forEach((b) => {
+    b.classList.toggle('active', b.dataset.mode === topMode);
+  });
+}
+function setTopMode(mode) {
+  if (mode !== 'classic' && mode !== 'daily') return;
+  if (topMode === mode) return;
+  topMode = mode;
+  syncTopTabs();
+  track('top_tab', { mode });
+  loadTop();
+}
+function hideNameEdit() {
+  const box = $('#nameEdit');
+  if (box) box.classList.add('hidden');
+  const input = $('#nameInput');
+  if (input) input.blur();
+}
+function showNameEdit() {
+  const box = $('#nameEdit');
+  const input = $('#nameInput');
+  if (!box || !input) return;
+  input.value = sanitizeNameClient(store.get('mutant.name', '')) || playerName();
+  box.classList.remove('hidden');
+  input.focus();
+  try { input.select(); } catch (e) {}
+}
+async function saveName() {
+  const input = $('#nameInput');
+  if (!input) return;
+  const raw = input.value;
+  const name = sanitizeNameClient(raw);
+  store.set('mutant.name', name);
+  hideNameEdit();
+  track('name_set', { custom: !!name });
+  try {
+    await apiFetch('/api/name', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        day: todayKey(),
+        clientId: clientId(),
+        name: playerName(),
+        initData: (tg && tg.initData) || ''
+      })
+    });
+  } catch (e) {}
+  loadTop();
+}
+function openTop(from) {
+  topReturn = from === 'over' ? 'over' : 'start';
+  topMode = (from === 'over' && dailyMode) ? 'daily' : 'classic';
+  hideNameEdit();
+  syncTopTabs();
+  showPanel('top');
+  track('top_open', { mode: topMode, from: topReturn });
+  loadTop();
+}
+function closeTop() {
+  hideNameEdit();
+  showPanel(topReturn);
+}
+async function loadTop() {
+  const seq = ++topLoadSeq;
+  const list = $('#topList');
+  const me = $('#topMe');
+  const day = todayKey();
+  if (list) list.innerHTML = '<div class="lb-empty">Загрузка…</div>';
+  if (me) me.textContent = '';
+  const label = $('#topDay');
+  if (label) label.textContent = 'сегодня · ' + day.split('-').reverse().join('.');
+  try {
+    const r = await apiFetch(
+      '/api/top?mode=' + topMode + '&day=' + day + '&limit=20&pid=' + encodeURIComponent(clientId())
+    );
+    if (!r.ok) throw new Error('http ' + r.status);
+    const data = await r.json();
+    if (seq !== topLoadSeq) return;
+    renderTop(data);
+  } catch (e) {
+    if (seq !== topLoadSeq) return;
+    if (list) list.innerHTML = '<div class="lb-empty">Топ временно недоступен.<br>Сыграй ещё — очки сохранятся локально.</div>';
+  }
+}
+function renderTop(data) {
+  const list = $('#topList');
+  const me = $('#topMe');
+  const label = $('#topDay');
+  if (label) {
+    label.textContent = 'сегодня · ' + String(data.day || '').split('-').reverse().join('.') +
+      ' · ' + data.total + ' ' + pluralRu(data.total, 'игрок', 'игрока', 'игроков');
+  }
+  if (list) {
+    if (!data.entries || !data.entries.length) {
+      list.innerHTML = '<div class="lb-empty">Пока пусто.<br>Сыграй и займи первое место.</div>';
+    } else {
+      list.innerHTML = data.entries.map((e) => {
+        const medal = e.rank === 1 ? '🥇' : e.rank === 2 ? '🥈' : e.rank === 3 ? '🥉' : e.rank;
+        const isMe = data.me && e.rank === data.me.rank && e.score === data.me.score;
+        const title = `${e.apples || 0} яблок · ${e.mutations || 0} мутаций`;
+        return `<div class="lb-row${isMe ? ' me' : ''}" title="${escapeHtml(title)}">` +
+          `<span class="lb-rank">${medal}</span>` +
+          `<span class="lb-name">${escapeHtml(e.name)}</span>` +
+          `<span class="lb-score">${e.score}</span></div>`;
+      }).join('');
+    }
+  }
+  if (me) {
+    me.textContent = data.me
+      ? `Ты: #${data.me.rank} из ${data.total} · ${data.me.score} очков`
+      : (data.total ? `Всего игроков: ${data.total}` : 'Стань первым в этом дне.');
+  }
+}
+function initTop() {
+  $('#btnTop').addEventListener('click', () => openTop('start'));
+  $('#btnTopOver').addEventListener('click', () => openTop('over'));
+  $('#btnTopBack').addEventListener('click', closeTop);
+  $('#btnTopBackTop').addEventListener('click', closeTop);
+  $('#btnTopRefresh').addEventListener('click', loadTop);
+  $('#btnTopName').addEventListener('click', showNameEdit);
+  $('#btnNameSave').addEventListener('click', saveName);
+  document.querySelectorAll('#topTabs .lb-tab').forEach((b) => {
+    b.addEventListener('click', () => setTopMode(b.dataset.mode));
+  });
+  const input = $('#nameInput');
+  if (input) {
+    input.addEventListener('keydown', (e) => {
+      if (e.code === 'Enter') { e.preventDefault(); saveName(); }
+      else if (e.code === 'Escape') { e.preventDefault(); hideNameEdit(); }
+    });
+  }
+}
+
 /* ---------- audio ---------- */
 function ensureAudio() {
   if (!audioCtx) {
@@ -864,6 +1150,10 @@ function startGame(opts) {
   rngFn = isDaily ? makeRng('mutant:' + dailyDate) : Math.random;
   challengeWonRun = false;
   challengeTargetRun = 0;
+  scoreSubmitted = false;
+  runId++;
+  const rankEl = $('#overRank');
+  if (rankEl) { rankEl.textContent = ''; rankEl.classList.add('hidden'); }
   ensureAudio();
   if (isDaily) {
     registerDailyPlayed();
@@ -911,6 +1201,8 @@ function togglePause() {
 function showOver() {
   state = 'over';
   document.body.dataset.state = 'over';
+  const rankEl = $('#overRank');
+  if (rankEl) { rankEl.textContent = ''; rankEl.classList.add('hidden'); }
   $('#finalScore').textContent = score;
   $('#finalLength').textContent = snake.length;
   $('#finalApples').textContent = apples;
@@ -973,6 +1265,7 @@ function showOver() {
   syncPauseBtn();
   syncChallengeUI();
   track('game_over', { score, apples, mutations: mutationsCount, seconds: Math.round(elapsed / 1000), length: snake.length, daily: dailyMode });
+  submitScore();
 }
 
 /* ---------- core loop ---------- */
@@ -1238,12 +1531,27 @@ function turn(d) {
 
 window.addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const typing = e.target && e.target.closest && e.target.closest('input, textarea');
+  if (typing) {
+    if (e.code === 'Escape') {
+      e.preventDefault();
+      hideNameEdit();
+    }
+    return;
+  }
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
 
   if (overlay.classList.contains('show') && !$('#panel-ach').classList.contains('hidden')) {
     if (['Escape', 'Backspace', 'Enter', 'Space'].includes(e.code)) {
       e.preventDefault();
       closeAch();
+    }
+    return;
+  }
+  if (overlay.classList.contains('show') && !$('#panel-top').classList.contains('hidden')) {
+    if (['Escape', 'Backspace'].includes(e.code)) {
+      e.preventDefault();
+      closeTop();
     }
     return;
   }
@@ -1717,6 +2025,7 @@ function init() {
   updateDailyNote();
   initProgress();
   initStoryBtn();
+  initTop();
   tgInit();
   resize();
   new ResizeObserver(resize).observe(canvas);
