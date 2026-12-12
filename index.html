@@ -295,6 +295,7 @@ kbd{font:inherit;font-size:.85em;padding:1px 5px;border-radius:4px;background:rg
         <button class="btn ghost" id="btnShare">БРОСИТЬ ВЫЗОВ</button>
         <div class="linkrow">
           <button class="linkbtn hidden" id="btnStory">📸 в сторис</button>
+          <button class="linkbtn hidden" id="btnDailyOver">📅 челлендж дня</button>
           <button class="linkbtn" id="btnTopOver">🌍 топ дня</button>
           <button class="linkbtn" id="btnAchOver" title="Достижения" aria-label="Достижения">🏆 <span id="achCountOver">0/11</span><span class="ach-label"> · достижения</span></button>
         </div>
@@ -473,15 +474,20 @@ function tgInit() {
   cloudLoadBest();
   track('open', { platform: safe(() => tg.platform) || 'web' });
 }
+function rankTag(shareScore) {
+  if (!lastRank || !lastRankScore || shareScore !== lastRankScore) return '';
+  return ` Я #${lastRank} в топе ${dailyMode ? 'челленджа' : 'классики'}${lastRankTotal ? ' из ' + lastRankTotal : ''}.`;
+}
 function buildShare(shareScore) {
   const url = challengeLink(shareScore);
   const modeTag = dailyMode ? ' (челлендж дня)' : '';
+  const rank = rankTag(shareScore);
   const len = snake ? snake.length : 3;
   let text;
   if (challengeWonRun && challengeTargetRun > 0) {
-    text = `⚔️ Я побил твой счёт ${challengeTargetRun} в «МУТАНТЕ»${modeTag}! Мой результат: ${shareScore} 🧬🐍 Ответишь?`;
+    text = `⚔️ Я побил твой счёт ${challengeTargetRun} в «МУТАНТЕ»${modeTag}! Мой результат: ${shareScore} 🧬🐍${rank} Ответишь?`;
   } else {
-    text = `⚔️ Побей мой счёт: ${shareScore} очков в «МУТАНТЕ»${modeTag} 🧬🐍 Длина ${len}, мутаций ${mutationsCount}. Сможешь?`;
+    text = `⚔️ Побей мой счёт: ${shareScore} очков в «МУТАНТЕ»${modeTag} 🧬🐍 Длина ${len}, мутаций ${mutationsCount}.${rank} Сможешь?`;
   }
   return { text, url };
 }
@@ -523,9 +529,10 @@ function shareStory() {
   if (!storySupported()) { shareRun(); return; }
   const url = challengeLink(shareScore);
   const modeTag = dailyMode ? ' (челлендж дня)' : '';
+  const rank = rankTag(shareScore);
   const text = challengeWonRun && challengeTargetRun > 0
-    ? `⚔️ Я побил счёт ${challengeTargetRun} — ${shareScore} очков${modeTag}! Ответишь?`
-    : `⚔️ Мой рекорд: ${shareScore} очков${modeTag}. Побьёшь?`;
+    ? `⚔️ Я побил счёт ${challengeTargetRun} — ${shareScore} очков${modeTag}!${rank} Ответишь?`
+    : `⚔️ Мой рекорд: ${shareScore} очков${modeTag}.${rank} Побьёшь?`;
   let ok = false;
   try {
     tg.shareToStory('https://flawden.github.io/mutant-mini-app/story-1080x1920.png', {
@@ -581,6 +588,9 @@ let achToastTimer = null;
 let achReturn = 'start';
 let scoreSubmitted = false;
 let runId = 0;
+let lastRank = 0;
+let lastRankScore = 0;
+let lastRankTotal = 0;
 let topMode = 'classic';
 let topReturn = 'start';
 let topLoadSeq = 0;
@@ -789,6 +799,13 @@ function initProgress() {
   }
   updateAchCounts();
   syncChallengeUI();
+  const dailyOver = $('#btnDailyOver');
+  if (dailyOver) {
+    dailyOver.addEventListener('click', () => {
+      track('daily_from_over');
+      startGame({ daily: true });
+    });
+  }
 }
 
 /* ---------- leaderboard ---------- */
@@ -860,6 +877,9 @@ function submitScore() {
     keepalive: true
   }).then((r) => (r.ok ? r.json() : null)).then((res) => {
     if (!res || !res.ok || myRun !== runId) return res;
+    lastRank = res.rank;
+    lastRankScore = res.best;
+    lastRankTotal = res.total;
     if (rankEl) {
       rankEl.textContent = `🌍 #${res.rank} из ${res.total} в топе ${dailyMode ? 'челленджа' : 'классики'} · лучший ${res.best}`;
       rankEl.classList.remove('hidden');
@@ -1151,6 +1171,9 @@ function startGame(opts) {
   challengeWonRun = false;
   challengeTargetRun = 0;
   scoreSubmitted = false;
+  lastRank = 0;
+  lastRankScore = 0;
+  lastRankTotal = 0;
   runId++;
   const rankEl = $('#overRank');
   if (rankEl) { rankEl.textContent = ''; rankEl.classList.add('hidden'); }
@@ -1203,6 +1226,12 @@ function showOver() {
   document.body.dataset.state = 'over';
   const rankEl = $('#overRank');
   if (rankEl) { rankEl.textContent = ''; rankEl.classList.add('hidden'); }
+  const dailyBtn = $('#btnDailyOver');
+  if (dailyBtn) {
+    const played = getDailyBest(todayKey()) > 0;
+    dailyBtn.textContent = played ? '📅 улучшить челлендж' : '📅 челлендж дня';
+    dailyBtn.classList.toggle('hidden', dailyMode);
+  }
   $('#finalScore').textContent = score;
   $('#finalLength').textContent = snake.length;
   $('#finalApples').textContent = apples;
