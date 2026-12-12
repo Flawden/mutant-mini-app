@@ -324,7 +324,18 @@ class Handler(BaseHTTPRequestHandler):
         mode = (qs.get("mode", ["classic"])[0] or "classic").lower()
         if mode not in ("classic", "daily"):
             return self.send_json(400, {"error": "bad mode"})
-        day = read_day(qs.get("day", [""])[0]) or datetime.now(timezone.utc).date().isoformat()
+        period = (qs.get("period", ["day"])[0] or "day").lower()
+        if period not in ("day", "week", "all"):
+            return self.send_json(400, {"error": "bad period"})
+        today = datetime.now(timezone.utc).date().isoformat()
+        anchor = read_day(qs.get("day", [""])[0]) or today
+        start = end = anchor
+        if period == "week":
+            end = anchor
+            start = (date.fromisoformat(end) - timedelta(days=6)).isoformat()
+        elif period == "all":
+            start = end = None
+
         try:
             limit = max(1, min(50, int(qs.get("limit", ["20"])[0])))
         except ValueError:
@@ -333,47 +344,52 @@ class Handler(BaseHTTPRequestHandler):
         if pid and not CLIENT_RE.match(pid):
             pid = ""
 
+        where = "mode=?"
+        params = [mode]
+        if period != "all":
+            where += " AND day>=? AND day<=?"
+            params += [start, end]
+
+        board_sql = f"""
+            WITH best AS (
+                SELECT player_key, client_id, name, score, apples, mutations, ts, verified,
+                       ROW_NUMBER() OVER (
+                           PARTITION BY player_key ORDER BY score DESC, ts ASC
+                       ) AS rn
+                FROM scores WHERE {where}
+            ), board AS (
+                SELECT *, ROW_NUMBER() OVER (ORDER BY score DESC, ts ASC) AS rank_no
+                FROM best WHERE rn=1
+            )
+        """
+
         with closing(db()) as conn, conn:
             total = conn.execute(
-                "SELECT COUNT(*) FROM scores WHERE day=? AND mode=?", (day, mode)
+                f"SELECT COUNT(DISTINCT player_key) FROM scores WHERE {where}", params
             ).fetchone()[0]
             rows = conn.execute(
-                """
-                SELECT name, score, apples, mutations, ts, verified,
-                       ROW_NUMBER() OVER (ORDER BY score DESC, ts ASC) AS rn
-                FROM scores WHERE day=? AND mode=?
-                ORDER BY score DESC, ts ASC LIMIT ?
-                """,
-                (day, mode, limit),
+                board_sql + " SELECT name, score, apples, mutations, verified, rank_no "
+                "FROM board ORDER BY rank_no LIMIT ?",
+                (*params, limit),
             ).fetchall()
             me = None
             if pid:
                 me_row = conn.execute(
-                    """
-                    SELECT name, score, ts, verified FROM scores
-                    WHERE day=? AND mode=? AND client_id=?
-                    ORDER BY score DESC, ts ASC LIMIT 1
-                    """,
-                    (day, mode, pid),
+                    board_sql + " SELECT name, score, verified, rank_no "
+                    "FROM board WHERE client_id=? ORDER BY rank_no LIMIT 1",
+                    (*params, pid),
                 ).fetchone()
                 if me_row:
-                    better = conn.execute(
-                        """
-                        SELECT COUNT(*) FROM scores
-                        WHERE day=? AND mode=? AND (score>? OR (score=? AND ts<?))
-                        """,
-                        (day, mode, me_row["score"], me_row["score"], me_row["ts"]),
-                    ).fetchone()[0]
                     me = {
                         "name": me_row["name"],
                         "score": me_row["score"],
-                        "rank": better + 1,
+                        "rank": me_row["rank_no"],
                         "verified": bool(me_row["verified"]),
                     }
 
         entries = [
             {
-                "rank": r["rn"],
+                "rank": r["rank_no"],
                 "name": r["name"],
                 "score": r["score"],
                 "apples": r["apples"],
@@ -383,7 +399,10 @@ class Handler(BaseHTTPRequestHandler):
             for r in rows
         ]
         return self.send_json(200, {
-            "day": day,
+            "day": anchor,
+            "period": period,
+            "from": start,
+            "to": end,
             "mode": mode,
             "total": total,
             "entries": entries,
@@ -549,16 +568,17 @@ class Handler(BaseHTTPRequestHandler):
             fallback = clean_text(user.get("first_name", ""), 20) or fallback
         name = sanitize_name(body.get("name"), fallback)
         with db_lock, closing(db()) as conn, conn:
+            # Rename the whole history for this identity so week/all-time boards stay consistent.
             if verified and user:
                 player_key = "tg:" + str(user.get("id"))
                 cur = conn.execute(
-                    "UPDATE scores SET name=? WHERE day=? AND (player_key=? OR client_id=?)",
-                    (name, day, player_key, client_id),
+                    "UPDATE scores SET name=? WHERE player_key=? OR client_id=?",
+                    (name, player_key, client_id),
                 )
             else:
                 cur = conn.execute(
-                    "UPDATE scores SET name=? WHERE day=? AND client_id=?",
-                    (name, day, client_id),
+                    "UPDATE scores SET name=? WHERE client_id=?",
+                    (name, client_id),
                 )
         return self.send_json(200, {"ok": True, "updated": cur.rowcount})
 

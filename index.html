@@ -154,6 +154,8 @@ kbd{font:inherit;font-size:.85em;padding:1px 5px;border-radius:4px;background:rg
 .ach-toast b{color:#b6ff3d}
 .lb-sub{margin-top:2px;font-size:9.5px;letter-spacing:.14em;color:#8fd7c8}
 .lb-tabs{display:flex;justify-content:center;gap:6px;margin-top:12px}
+.lb-periods{margin-top:6px}
+.lb-periods .lb-tab{padding:5px 10px;font-size:9px;letter-spacing:.06em}
 .lb-tab{padding:7px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.035);
   color:#8ba095;font:inherit;font-size:9px;letter-spacing:.14em;cursor:pointer;touch-action:manipulation}
 .lb-tab.active{color:#07130a;background:linear-gradient(115deg,#b6ff3d,#3ef0d4);border-color:transparent;font-weight:700}
@@ -261,7 +263,7 @@ kbd{font:inherit;font-size:.85em;padding:1px 5px;border-radius:4px;background:rg
         <button class="btn ghost" id="btnDaily">ЧЕЛЛЕНДЖ ДНЯ</button>
         <div class="linkrow">
           <button class="linkbtn" id="btnInvite">⚔️ вызов другу</button>
-          <button class="linkbtn" id="btnTop">🌍 топ дня</button>
+          <button class="linkbtn" id="btnTop">🌍 топ</button>
           <button class="linkbtn" id="btnAch" title="Достижения" aria-label="Достижения">🏆 <span id="achCount">0/11</span><span class="ach-label"> · достижения</span></button>
         </div>
         <p class="daily-note" id="dailyNote"></p>
@@ -296,7 +298,7 @@ kbd{font:inherit;font-size:.85em;padding:1px 5px;border-radius:4px;background:rg
         <div class="linkrow">
           <button class="linkbtn hidden" id="btnStory">📸 в сторис</button>
           <button class="linkbtn hidden" id="btnDailyOver">📅 челлендж дня</button>
-          <button class="linkbtn" id="btnTopOver">🌍 топ дня</button>
+          <button class="linkbtn" id="btnTopOver">🌍 топ</button>
           <button class="linkbtn" id="btnAchOver" title="Достижения" aria-label="Достижения">🏆 <span id="achCountOver">0/11</span><span class="ach-label"> · достижения</span></button>
         </div>
         <p class="hint"><kbd>Enter</kbd> — заново</p>
@@ -311,11 +313,16 @@ kbd{font:inherit;font-size:.85em;padding:1px 5px;border-radius:4px;background:rg
       </section>
 
       <section class="panel hidden" id="panel-top">
-        <div class="over-kicker">ТОП ДНЯ</div>
+        <div class="over-kicker" id="topKicker">ТОП ДНЯ</div>
         <div class="lb-sub" id="topDay">сегодня</div>
         <div class="lb-tabs" id="topTabs">
           <button class="lb-tab active" data-mode="classic">⚡ КЛАССИКА</button>
           <button class="lb-tab" data-mode="daily">📅 ЧЕЛЛЕНДЖ</button>
+        </div>
+        <div class="lb-tabs lb-periods" id="topPeriods">
+          <button class="lb-tab active" data-period="day">сегодня</button>
+          <button class="lb-tab" data-period="week">7 дней</button>
+          <button class="lb-tab" data-period="all">всё время</button>
         </div>
         <div class="lb-list" id="topList"><div class="lb-empty">Загрузка…</div></div>
         <p class="lb-me" id="topMe"></p>
@@ -592,6 +599,7 @@ let lastRank = 0;
 let lastRankScore = 0;
 let lastRankTotal = 0;
 let topMode = 'classic';
+let topPeriod = 'day';
 let topReturn = 'start';
 let topLoadSeq = 0;
 
@@ -881,7 +889,7 @@ function submitScore() {
     lastRankScore = res.best;
     lastRankTotal = res.total;
     if (rankEl) {
-      rankEl.textContent = `🌍 #${res.rank} из ${res.total} в топе ${dailyMode ? 'челленджа' : 'классики'} · лучший ${res.best}`;
+      rankEl.textContent = `🌍 #${res.rank} из ${res.total} · топ дня · ${dailyMode ? 'челлендж' : 'классика'} · лучший ${res.best}`;
       rankEl.classList.remove('hidden');
     }
     track('score_submit', {
@@ -897,6 +905,9 @@ function syncTopTabs() {
   document.querySelectorAll('#topTabs .lb-tab').forEach((b) => {
     b.classList.toggle('active', b.dataset.mode === topMode);
   });
+  document.querySelectorAll('#topPeriods .lb-tab').forEach((b) => {
+    b.classList.toggle('active', b.dataset.period === topPeriod);
+  });
 }
 function setTopMode(mode) {
   if (mode !== 'classic' && mode !== 'daily') return;
@@ -904,6 +915,14 @@ function setTopMode(mode) {
   topMode = mode;
   syncTopTabs();
   track('top_tab', { mode });
+  loadTop();
+}
+function setTopPeriod(period) {
+  if (period !== 'day' && period !== 'week' && period !== 'all') return;
+  if (topPeriod === period) return;
+  topPeriod = period;
+  syncTopTabs();
+  track('top_period', { period });
   loadTop();
 }
 function hideNameEdit() {
@@ -946,15 +965,27 @@ async function saveName() {
 function openTop(from) {
   topReturn = from === 'over' ? 'over' : 'start';
   topMode = (from === 'over' && dailyMode) ? 'daily' : 'classic';
+  topPeriod = 'day';
   hideNameEdit();
   syncTopTabs();
   showPanel('top');
-  track('top_open', { mode: topMode, from: topReturn });
+  track('top_open', { mode: topMode, period: topPeriod, from: topReturn });
   loadTop();
 }
 function closeTop() {
   hideNameEdit();
   showPanel(topReturn);
+}
+function fmtDayRu(iso) {
+  return String(iso || '').split('-').reverse().join('.');
+}
+function topPeriodLabel(period, data) {
+  const players = data.total + ' ' + pluralRu(data.total, 'игрок', 'игрока', 'игроков');
+  if (period === 'week') {
+    return '7 дней · ' + fmtDayRu(data.from).slice(0, 5) + ' – ' + fmtDayRu(data.to) + ' · ' + players;
+  }
+  if (period === 'all') return 'всё время · ' + players;
+  return 'сегодня · ' + fmtDayRu(data.day) + ' · ' + players;
 }
 async function loadTop() {
   const seq = ++topLoadSeq;
@@ -964,10 +995,12 @@ async function loadTop() {
   if (list) list.innerHTML = '<div class="lb-empty">Загрузка…</div>';
   if (me) me.textContent = '';
   const label = $('#topDay');
-  if (label) label.textContent = 'сегодня · ' + day.split('-').reverse().join('.');
+  if (label) {
+    label.textContent = topPeriod === 'week' ? '7 дней' : topPeriod === 'all' ? 'всё время' : 'сегодня · ' + fmtDayRu(day);
+  }
   try {
     const r = await apiFetch(
-      '/api/top?mode=' + topMode + '&day=' + day + '&limit=20&pid=' + encodeURIComponent(clientId())
+      '/api/top?mode=' + topMode + '&period=' + topPeriod + '&day=' + day + '&limit=20&pid=' + encodeURIComponent(clientId())
     );
     if (!r.ok) throw new Error('http ' + r.status);
     const data = await r.json();
@@ -982,10 +1015,12 @@ function renderTop(data) {
   const list = $('#topList');
   const me = $('#topMe');
   const label = $('#topDay');
-  if (label) {
-    label.textContent = 'сегодня · ' + String(data.day || '').split('-').reverse().join('.') +
-      ' · ' + data.total + ' ' + pluralRu(data.total, 'игрок', 'игрока', 'игроков');
+  const period = data.period || topPeriod;
+  const kicker = $('#topKicker');
+  if (kicker) {
+    kicker.textContent = period === 'week' ? 'ТОП 7 ДНЕЙ' : period === 'all' ? 'ТОП ВСЁ ВРЕМЯ' : 'ТОП ДНЯ';
   }
+  if (label) label.textContent = topPeriodLabel(period, data);
   if (list) {
     if (!data.entries || !data.entries.length) {
       list.innerHTML = '<div class="lb-empty">Пока пусто.<br>Сыграй и займи первое место.</div>';
@@ -1004,7 +1039,7 @@ function renderTop(data) {
   if (me) {
     me.textContent = data.me
       ? `Ты: #${data.me.rank} из ${data.total} · ${data.me.score} очков`
-      : (data.total ? `Всего игроков: ${data.total}` : 'Стань первым в этом дне.');
+      : (data.total ? `Всего игроков: ${data.total}` : 'Стань первым в топе.');
   }
 }
 function initTop() {
@@ -1017,6 +1052,9 @@ function initTop() {
   $('#btnNameSave').addEventListener('click', saveName);
   document.querySelectorAll('#topTabs .lb-tab').forEach((b) => {
     b.addEventListener('click', () => setTopMode(b.dataset.mode));
+  });
+  document.querySelectorAll('#topPeriods .lb-tab').forEach((b) => {
+    b.addEventListener('click', () => setTopPeriod(b.dataset.period));
   });
   const input = $('#nameInput');
   if (input) {
