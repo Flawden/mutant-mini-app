@@ -71,6 +71,16 @@ def main():
         ("setMyShortDescription", {"short_description": SHORT}),
         ("setMyDescription", {"description": DESC}),
         (
+            "setMyCommands",
+            {
+                "commands": [
+                    {"command": "start", "description": "Играть в МУТАНТ"},
+                    {"command": "top", "description": "Где смотреть топ"},
+                    {"command": "help", "description": "Правила и управление"},
+                ]
+            },
+        ),
+        (
             "setChatMenuButton",
             {
                 "menu_button": {
