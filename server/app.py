@@ -434,16 +434,52 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(429, {"error": "too many requests"})
 
         user, verified = verify_init_data(body.get("initData", ""))
+        anon_key = "anon:" + hashlib.sha256(client_id.encode()).hexdigest()[:32]
         if verified and user:
             player_key = "tg:" + str(user.get("id"))
             fallback_name = clean_text(user.get("first_name", ""), 20) or "Игрок"
         else:
-            player_key = "anon:" + hashlib.sha256(client_id.encode()).hexdigest()[:32]
+            player_key = anon_key
             fallback_name = "Игрок"
         name = sanitize_name(body.get("name"), fallback_name)
 
         now_ms = int(time.time() * 1000)
         with db_lock, closing(db()) as conn, conn:
+            # First verified submit: carry the anonymous best into the Telegram identity.
+            if verified and user and player_key != anon_key:
+                anon_row = conn.execute(
+                    "SELECT id, name, score, apples, mutations, duration, ts FROM scores "
+                    "WHERE day=? AND mode=? AND player_key=?",
+                    (day, mode, anon_key),
+                ).fetchone()
+                if anon_row:
+                    tg_row = conn.execute(
+                        "SELECT id, score, ts FROM scores WHERE day=? AND mode=? AND player_key=?",
+                        (day, mode, player_key),
+                    ).fetchone()
+                    if not tg_row:
+                        conn.execute(
+                            "UPDATE scores SET player_key=?, name=?, verified=1, client_id=? WHERE id=?",
+                            (player_key, name, client_id, anon_row["id"]),
+                        )
+                    else:
+                        if anon_row["score"] > tg_row["score"] or (
+                            anon_row["score"] == tg_row["score"] and anon_row["ts"] < tg_row["ts"]
+                        ):
+                            conn.execute(
+                                "UPDATE scores SET name=?, score=?, apples=?, mutations=?, "
+                                "duration=?, ts=?, verified=1 WHERE id=?",
+                                (
+                                    name,
+                                    anon_row["score"],
+                                    anon_row["apples"],
+                                    anon_row["mutations"],
+                                    anon_row["duration"],
+                                    anon_row["ts"],
+                                    tg_row["id"],
+                                ),
+                            )
+                        conn.execute("DELETE FROM scores WHERE id=?", (anon_row["id"],))
             row = conn.execute(
                 "SELECT score FROM scores WHERE day=? AND mode=? AND player_key=?",
                 (day, mode, player_key),
