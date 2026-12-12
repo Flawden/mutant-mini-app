@@ -76,6 +76,7 @@ cloudflared tunnel --url http://localhost:8080
 
 - `server/app.py` — API на Python stdlib + SQLite, без pip-зависимостей.
 - `server/stats.py` — отчёт по воронке и лидерборду за N дней.
+- `server/bot_setup.py` — описание бота и кнопка «Играть» через Bot API.
 - `server/mutant-api.service` — systemd-юнит с sandbox-настройками.
 - `server/nginx-mutant-api.conf` — HTTP-vhost, TLS добавляет certbot.
 - `server/deploy.sh` — идемпотентный деплой на сервер.
@@ -125,6 +126,15 @@ curl -s https://mutant-api.2-26-67-21.sslip.io/api/health
 ```
 
 В ответе `verified_scores` станет `true`. Токен берётся у `@BotFather` → `/mybots` → бот → API Token.
+
+После этого можно заодно настроить описание бота и постоянную кнопку «Играть»:
+
+```bash
+ssh lab
+sudo -u mutant python3 /opt/mutant-api/bot_setup.py
+```
+
+Скрипт ставит короткое описание, полное описание и menu button с прямой ссылкой на игру. Повторный запуск безопасен.
 
 ### Приватность
 
