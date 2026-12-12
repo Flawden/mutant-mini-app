@@ -18,11 +18,13 @@ import urllib.request
 API = "https://api.telegram.org/bot{token}/{method}"
 GAME_URL = "https://flawden.github.io/mutant-mini-app/"
 WEBHOOK_URL = "https://mutant-api.2-26-67-21.sslip.io/api/tg"
-SHORT = "Змейка, которая мутирует. Челлендж дня, топ и вызовы друзьям."
+NAME = "МУТАНТ · змейка"
+SHORT = "Змейка с мутациями: челлендж дня, топ игроков и вызовы друзьям."
 DESC = (
-    "Каждое яблоко меняет твою змейку: разгон, золотые яблоки, порталы и ещё "
-    "несколько мутаций. Один челлендж дня для всех, глобальный топ, вызовы "
-    "друзьям и достижения. Заходи и побей счёт."
+    "МУТАНТ — змейка, которая мутирует. Каждое яблоко меняет правила: разгон, "
+    "золотые яблоки, порталы и ещё несколько мутаций. Один челлендж дня для всех, "
+    "глобальный топ, вызовы друзьям и достижения. Партия — 1–2 минуты, играть "
+    "можно прямо в Telegram, без установки."
 )
 
 
@@ -68,6 +70,7 @@ def main():
     print(f"bot: @{bot.get('username')} · id {bot.get('id')}")
 
     calls = [
+        ("setMyName", {"name": NAME}),
         ("setMyShortDescription", {"short_description": SHORT}),
         ("setMyDescription", {"description": DESC}),
         (

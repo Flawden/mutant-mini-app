@@ -482,7 +482,10 @@ function tgInit() {
   }
   safe(applyVh);
   cloudLoadBest();
-  track('open', { platform: safe(() => tg.platform) || 'web' });
+  track('open', {
+    platform: safe(() => tg.platform) || 'web',
+    sp: getStartParam().slice(0, 32),
+  });
 }
 function rankTag(shareScore) {
   if (!lastRank || !lastRankScore || shareScore !== lastRankScore) return '';
@@ -591,6 +594,7 @@ let dailyMode = false;
 let dailyDate = '';
 let rngFn = Math.random;
 let challengeTarget = 0;
+let challengeFrom = 0;
 let challengeWonRun = false;
 let challengeTargetRun = 0;
 let achToastQueue = [];
@@ -682,8 +686,17 @@ function getStartParam() {
   return String(p || '');
 }
 function parseChallengeParam(p) {
-  const m = /^cs([1-9]\d{0,5})$/.exec(String(p || ''));
+  const m = /^cs([1-9]\d{0,5})(?:u\d{1,12})?$/.exec(String(p || ''));
   return m ? Number(m[1]) : 0;
+}
+function parseChallengeFrom(p) {
+  const m = /^cs[1-9]\d{0,5}u(\d{1,12})$/.exec(String(p || ''));
+  return m ? Number(m[1]) : 0;
+}
+function myTgId() {
+  const u = tg && tg.initDataUnsafe && tg.initDataUnsafe.user;
+  const id = u && Number(u.id);
+  return Number.isFinite(id) && id > 0 ? Math.floor(id) : 0;
 }
 function shareBase() {
   if (tg && CFG.appUrl) return CFG.appUrl;
@@ -693,7 +706,8 @@ function shareBase() {
 function challengeLink(value) {
   const base = shareBase();
   const n = Math.max(1, Math.min(999999, Math.round(Number(value) || 0)));
-  return base + (base.includes('?') ? '&' : '?') + 'startapp=cs' + n;
+  const uid = myTgId();
+  return base + (base.includes('?') ? '&' : '?') + 'startapp=cs' + n + (uid ? 'u' + uid : '');
 }
 function syncChallengeUI() {
   const on = challengeTarget > 0;
@@ -807,9 +821,11 @@ function openAch(from) {
 }
 function closeAch() { showPanel(achReturn); }
 function initProgress() {
-  challengeTarget = parseChallengeParam(getStartParam());
+  const sp = getStartParam();
+  challengeTarget = parseChallengeParam(sp);
+  challengeFrom = parseChallengeFrom(sp);
   if (challengeTarget > 0) {
-    track('challenge_open', { target: challengeTarget });
+    track('challenge_open', { target: challengeTarget, from: challengeFrom || 0 });
     haptic('light');
   }
   updateAchCounts();
@@ -881,6 +897,8 @@ function submitScore() {
     duration: Math.max(1, Math.round(elapsed / 1000)),
     name: playerName(),
     clientId: clientId(),
+    challenger: challengeFrom || 0,
+    challengeTarget: challengeFrom ? challengeTargetRun : 0,
     initData: (tg && tg.initData) || ''
   };
   const rankEl = $('#overRank');

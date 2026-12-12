@@ -347,6 +347,145 @@ def log_bot_event(ev, props=None):
         traceback.print_exc()
 
 
+_OVERTAKE_LAST = {}
+_OVERTAKE_LOCK = threading.Lock()
+
+
+def notify_overtaken(day, mode, beater_key, beater_name, new_score, prev_score):
+    """Ping players the beater just passed, so they come back for a rematch.
+
+    Runs in a background thread: a score submit must never wait on the Bot API.
+    Only Telegram-verified players who did not mute the bot get a message, at
+    most once an hour per player and never more than three per submit.
+    """
+    if not BOT_TOKEN or new_score < 50:
+        return
+    try:
+        with closing(db()) as conn:
+            rows = conn.execute(
+                "SELECT player_key, name, score FROM scores "
+                "WHERE day=? AND mode=? AND score>? AND score<? AND player_key<>? "
+                "ORDER BY score DESC LIMIT 8",
+                (day, mode, prev_score, new_score, beater_key),
+            ).fetchall()
+            targets = []
+            now = time.time()
+            with _OVERTAKE_LOCK:
+                if len(_OVERTAKE_LAST) > 5000:
+                    _OVERTAKE_LAST.clear()
+                for row in rows:
+                    key = row["player_key"]
+                    if not key.startswith("tg:"):
+                        continue
+                    try:
+                        uid = int(key[3:])
+                    except ValueError:
+                        continue
+                    if _OVERTAKE_LAST.get((uid, day), 0) > now - 3600:
+                        continue
+                    sub = conn.execute(
+                        "SELECT chat_id, name FROM subs WHERE user_id=? AND active=1",
+                        (uid,),
+                    ).fetchone()
+                    if not sub:
+                        continue
+                    _OVERTAKE_LAST[(uid, day)] = now
+                    targets.append(
+                        (sub["chat_id"], sub["name"] or row["name"], row["score"])
+                    )
+                    if len(targets) >= 3:
+                        break
+    except Exception:
+        traceback.print_exc()
+        return
+    if not targets:
+        return
+    label = "челлендже дня" if mode == "daily" else "классике"
+
+    def worker():
+        for chat_id, their_name, their_score in targets:
+            text = (
+                f"⚡ <b>{beater_name}</b> обогнал(а) тебя в {label}: "
+                f"<b>{new_score}</b> против твоих {their_score}.\n\n"
+                "Поле то же, что и час назад. Верни своё место."
+            )
+            ok = tg_send("sendMessage", {
+                "chat_id": chat_id,
+                "text": text,
+                "parse_mode": "HTML",
+                "disable_web_page_preview": True,
+                "reply_markup": {"inline_keyboard": [[
+                    {"text": "🎮 Реванш", "url": GAME_LINK},
+                    {"text": "🌍 Топ", "url": GAME_LINK + "?startapp=top"},
+                ]]},
+            })
+            log_bot_event(
+                "overtake_sent",
+                {"ok": bool(ok), "mode": mode, "score": new_score},
+            )
+
+    threading.Thread(target=worker, daemon=True).start()
+
+
+_CHALLENGE_LAST = {}
+_CHALLENGE_LOCK = threading.Lock()
+
+
+def notify_challenge_accepted(challenger_id, player_name, score, target):
+    """Tell the challenger that their link was opened and played.
+
+    Without this the challenge is one-way: the friend sees your score, but you
+    never learn they accepted, so you never come back. One ping per challenger
+    per hour, Telegram-verified players only, sent off the request thread.
+    """
+    if not BOT_TOKEN or challenger_id <= 0 or score < 20:
+        return
+    now = time.time()
+    with _CHALLENGE_LOCK:
+        if len(_CHALLENGE_LAST) > 5000:
+            _CHALLENGE_LAST.clear()
+        if _CHALLENGE_LAST.get(challenger_id, 0) > now - 3600:
+            return
+        _CHALLENGE_LAST[challenger_id] = now
+    try:
+        with closing(db()) as conn:
+            sub = conn.execute(
+                "SELECT chat_id FROM subs WHERE user_id=? AND active=1",
+                (challenger_id,),
+            ).fetchone()
+    except Exception:
+        traceback.print_exc()
+        return
+    if not sub:
+        return
+    beat = bool(target) and score > target
+    if beat:
+        text = (
+            f"🎯 <b>{player_name}</b> принял твой вызов и обошёл тебя: "
+            f"<b>{score}</b> против {target}.\n\nТвой ход."
+        )
+    else:
+        text = f"🎯 <b>{player_name}</b> принял твой вызов: <b>{score}</b>."
+        text += (
+            f"\n\nТвой счёт {target} держится." if target else "\n\nЗаходи проверить топ."
+        )
+
+    def worker():
+        ok = tg_send("sendMessage", {
+            "chat_id": sub["chat_id"],
+            "text": text,
+            "parse_mode": "HTML",
+            "disable_web_page_preview": True,
+            "reply_markup": {"inline_keyboard": [[
+                {"text": "🎮 Ответить", "url": GAME_LINK},
+                {"text": "🌍 Топ", "url": GAME_LINK + "?startapp=top"},
+            ]]},
+        })
+        log_bot_event("challenge_ping", {"ok": bool(ok), "beat": beat, "score": score})
+
+    threading.Thread(target=worker, daemon=True).start()
+
+
 def tg_send(method, payload):
     """Best-effort call to the Telegram Bot API. Never blocks the request for long."""
     if not BOT_TOKEN:
@@ -597,6 +736,16 @@ class Handler(BaseHTTPRequestHandler):
         except (TypeError, ValueError):
             return self.send_json(400, {"error": "bad numbers"})
 
+        try:
+            challenger = int(body.get("challenger") or 0)
+            challenge_target = int(body.get("challengeTarget") or 0)
+        except (TypeError, ValueError):
+            challenger = challenge_target = 0
+        if not (0 <= challenger <= 10**12):
+            challenger = 0
+        if not (0 <= challenge_target <= 999999):
+            challenge_target = 0
+
         if not (SCORE_MIN <= score <= SCORE_MAX):
             return self.send_json(422, {"error": "score out of range"})
         if not (0 <= apples <= 5000) or not (0 <= mutations <= 5000):
@@ -673,6 +822,7 @@ class Handler(BaseHTTPRequestHandler):
                 "SELECT score FROM scores WHERE day=? AND mode=? AND player_key=?",
                 (day, mode, player_key),
             ).fetchone()
+            prev_score = row["score"] if row else 0
             improved = row is None or score > row["score"]
             if improved:
                 conn.execute(
@@ -718,6 +868,11 @@ class Handler(BaseHTTPRequestHandler):
             total = conn.execute(
                 "SELECT COUNT(*) FROM scores WHERE day=? AND mode=?", (day, mode)
             ).fetchone()[0]
+
+        if improved and verified and best_score == score and score > prev_score:
+            notify_overtaken(day, mode, player_key, name, score, prev_score)
+        if verified and user and challenger and challenger != user.get("id"):
+            notify_challenge_accepted(challenger, name, score, challenge_target)
 
         return self.send_json(200, {
             "ok": True,

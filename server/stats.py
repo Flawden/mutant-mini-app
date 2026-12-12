@@ -156,6 +156,8 @@ def main():
         f"/stop: {ev_total.get('bot_stop', 0)}"
     )
     print(f"напоминаний отправлено: {reminders}")
+    print(f"сообщений «тебя обогнали»: {ev_total.get('overtake_sent', 0)}")
+    print(f"сообщений «вызов принят»: {ev_total.get('challenge_ping', 0)}")
 
     section("Последний день: топ")
     last = keys[-1]
