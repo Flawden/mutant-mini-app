@@ -185,6 +185,23 @@ def main():
         f"day {today}: sent {sent}, skipped {skipped}, "
         f"failed {failed} (blocked {blocked}), subscribers {len(rows)}"
     )
+    if sent:
+        try:
+            with closing(db()) as conn, conn:
+                conn.execute(
+                    "INSERT INTO events (ev, props, ip_hash, ts) VALUES (?,?,?,?)",
+                    (
+                        "reminder_sent",
+                        json.dumps(
+                            {"sent": sent, "failed": failed, "subs": len(rows)},
+                            separators=(",", ":"),
+                        ),
+                        "",
+                        int(time.time() * 1000),
+                    ),
+                )
+        except Exception as exc:
+            print(f"event log failed: {exc}", file=sys.stderr)
     if failed and not sent:
         sys.exit(1)
 

@@ -58,6 +58,10 @@ TG_TOP_HINT = (
     "Там переключаются «Классика / Челлендж» и «сегодня / 7 дней / всё время»."
 )
 TG_NO_REMIND = "Ок, напоминания выключены. Вернуть: /start"
+TG_REMIND_ON = (
+    "🔔 Готово. Напомню про новый челлендж в 09:00 МСК — одно сообщение в день.\n\n"
+    "Выключить: /stop\nИграть: кнопка ниже."
+)
 DB_PATH = os.path.join(DATA_DIR, "mutant.db")
 MAX_BODY = 16 * 1024
 DAY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -329,6 +333,18 @@ def tg_top_text():
         parts += [line(r["rank_no"], r) for r in week_rows]
     parts.append("\nПолный топ: день / 7 дней / всё время — в игре.")
     return "\n".join(parts)
+
+
+def log_bot_event(ev, props=None):
+    try:
+        payload = json.dumps(props or {}, ensure_ascii=False, separators=(",", ":"))[:2000]
+        with closing(db()) as conn, conn:
+            conn.execute(
+                "INSERT INTO events (ev, props, ip_hash, ts) VALUES (?,?,?,?)",
+                (ev, payload, "", int(time.time() * 1000)),
+            )
+    except Exception:
+        traceback.print_exc()
 
 
 def tg_send(method, payload):
@@ -768,7 +784,9 @@ class Handler(BaseHTTPRequestHandler):
         user_id = frm.get("id") if isinstance(frm, dict) else None
         if not isinstance(user_id, int):
             user_id = None
-        cmd = text.strip().split(" ", 1)[0].split("@", 1)[0].lower()
+        parts = text.strip().split()
+        cmd = parts[0].split("@", 1)[0].lower() if parts else ""
+        payload = parts[1].lower() if len(parts) > 1 else ""
         if cmd in ("/start", "/play", "/game"):
             if user_id:
                 name = sanitize_name(
@@ -783,14 +801,17 @@ class Handler(BaseHTTPRequestHandler):
                         "name=excluded.name, active=1",
                         (user_id, chat_id, name, int(time.time())),
                     )
-            tg_reply(chat_id, TG_WELCOME)
+            tg_reply(chat_id, TG_REMIND_ON if payload == "remind" else TG_WELCOME)
+            log_bot_event("bot_start", {"remind": payload == "remind"})
         elif cmd in ("/stop", "/unsubscribe"):
             if user_id:
                 with db_lock, closing(db()) as conn, conn:
                     conn.execute("UPDATE subs SET active=0 WHERE user_id=?", (user_id,))
             tg_reply(chat_id, TG_NO_REMIND)
+            log_bot_event("bot_stop")
         elif cmd in ("/help", "/rules"):
             tg_reply(chat_id, TG_HELP)
+            log_bot_event("bot_help")
         elif cmd in ("/top", "/rating"):
             try:
                 text = tg_top_text()
@@ -801,6 +822,7 @@ class Handler(BaseHTTPRequestHandler):
                 {"text": "🌍 Открыть топ", "url": GAME_LINK + "?startapp=top"},
                 {"text": "🎮 Играть", "url": GAME_LINK},
             ]])
+            log_bot_event("bot_top")
         return self.send_json(200, {"ok": True})
 
     def event(self):

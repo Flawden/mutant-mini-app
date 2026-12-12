@@ -265,6 +265,7 @@ kbd{font:inherit;font-size:.85em;padding:1px 5px;border-radius:4px;background:rg
         <div class="linkrow">
           <button class="linkbtn" id="btnInvite">⚔️ вызов другу</button>
           <button class="linkbtn" id="btnTop">🌍 топ</button>
+          <button class="linkbtn hidden" id="btnRemind">🔔 напоминать</button>
           <button class="linkbtn" id="btnAch" title="Достижения" aria-label="Достижения">🏆 <span id="achCount">0/11</span><span class="ach-label"> · достижения</span></button>
         </div>
         <p class="daily-note" id="dailyNote"></p>
@@ -299,6 +300,7 @@ kbd{font:inherit;font-size:.85em;padding:1px 5px;border-radius:4px;background:rg
         <div class="linkrow">
           <button class="linkbtn hidden" id="btnStory">📸 в сторис</button>
           <button class="linkbtn hidden" id="btnDailyOver">📅 челлендж дня</button>
+          <button class="linkbtn hidden" id="btnRemindOver">🔔 напоминать</button>
           <button class="linkbtn" id="btnTopOver">🌍 топ</button>
           <button class="linkbtn" id="btnAchOver" title="Достижения" aria-label="Достижения">🏆 <span id="achCountOver">0/11</span><span class="ach-label"> · достижения</span></button>
         </div>
@@ -1047,6 +1049,21 @@ function renderTop(data) {
       ? `Ты: #${data.me.rank} из ${data.total} · ${data.me.score} очков`
       : (data.total ? `Всего игроков: ${data.total}` : 'Стань первым в топе.');
   }
+}
+function initRemind() {
+  if (!inTelegram()) return;
+  const open = () => {
+    track('remind_open');
+    const url = 'https://t.me/MutantAppBot?start=remind';
+    if (tg && typeof tg.openTelegramLink === 'function') tg.openTelegramLink(url);
+    else window.open(url, '_blank', 'noopener');
+  };
+  ['#btnRemind', '#btnRemindOver'].forEach((sel) => {
+    const b = $(sel);
+    if (!b) return;
+    b.classList.remove('hidden');
+    b.addEventListener('click', open);
+  });
 }
 function initTop() {
   $('#btnTop').addEventListener('click', () => openTop('start'));
@@ -2099,6 +2116,7 @@ function init() {
   initProgress();
   initStoryBtn();
   initTop();
+  initRemind();
   if (getStartParam().trim().toLowerCase() === 'top') openTop('start');
   tgInit();
   resize();

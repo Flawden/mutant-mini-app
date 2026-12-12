@@ -108,6 +108,7 @@ def main():
         ("score_submit", "попали в топ"),
         ("name_set", "сменили имя"),
         ("share_story", "выложили сторис"),
+        ("remind_open", "включили напоминание"),
         ("achievement", "получили ачивку"),
     ]
 
@@ -133,6 +134,28 @@ def main():
             d1.append(f"{cur[-5:]}: {kept}/{len(players[cur])} ({kept / len(players[cur]) * 100:.0f}%)")
     if d1:
         print("вернулись на след. день: " + ", ".join(d1))
+
+    section("Бот")
+    try:
+        subs_active = conn.execute("SELECT COUNT(*) FROM subs WHERE active=1").fetchone()[0]
+        subs_total = conn.execute("SELECT COUNT(*) FROM subs").fetchone()[0]
+    except sqlite3.Error:
+        subs_active = subs_total = 0
+    reminders = 0
+    for row in events:
+        if row["ev"] != "reminder_sent":
+            continue
+        try:
+            reminders += int(json.loads(row["props"]).get("sent", 0))
+        except (TypeError, ValueError, AttributeError):
+            pass
+    print(f"подписчики: {subs_active} активных · {subs_total} всего")
+    print(
+        f"/start: {ev_total.get('bot_start', 0)} · "
+        f"/top: {ev_total.get('bot_top', 0)} · "
+        f"/stop: {ev_total.get('bot_stop', 0)}"
+    )
+    print(f"напоминаний отправлено: {reminders}")
 
     section("Последний день: топ")
     last = keys[-1]
