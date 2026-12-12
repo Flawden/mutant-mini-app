@@ -519,17 +519,20 @@ class Handler(BaseHTTPRequestHandler):
 
         now_ms = int(time.time() * 1000)
         with db_lock, closing(db()) as conn, conn:
-            # First verified submit: carry the anonymous best into the Telegram identity.
+            # First verified submit: carry the whole anonymous history (all days and
+            # modes) into the Telegram identity, otherwise week/all-time boards split
+            # the same player into two rows.
             if verified and user and player_key != anon_key:
-                anon_row = conn.execute(
-                    "SELECT id, name, score, apples, mutations, duration, ts FROM scores "
-                    "WHERE day=? AND mode=? AND player_key=?",
-                    (day, mode, anon_key),
-                ).fetchone()
-                if anon_row:
+                anon_rows = conn.execute(
+                    "SELECT id, day, mode, score, apples, mutations, duration, ts "
+                    "FROM scores WHERE player_key=?",
+                    (anon_key,),
+                ).fetchall()
+                for anon_row in anon_rows:
                     tg_row = conn.execute(
-                        "SELECT id, score, ts FROM scores WHERE day=? AND mode=? AND player_key=?",
-                        (day, mode, player_key),
+                        "SELECT id, score, ts FROM scores "
+                        "WHERE day=? AND mode=? AND player_key=?",
+                        (anon_row["day"], anon_row["mode"], player_key),
                     ).fetchone()
                     if not tg_row:
                         conn.execute(
@@ -542,7 +545,7 @@ class Handler(BaseHTTPRequestHandler):
                         ):
                             conn.execute(
                                 "UPDATE scores SET name=?, score=?, apples=?, mutations=?, "
-                                "duration=?, ts=?, verified=1 WHERE id=?",
+                                "duration=?, ts=?, verified=1, client_id=? WHERE id=?",
                                 (
                                     name,
                                     anon_row["score"],
@@ -550,6 +553,7 @@ class Handler(BaseHTTPRequestHandler):
                                     anon_row["mutations"],
                                     anon_row["duration"],
                                     anon_row["ts"],
+                                    client_id,
                                     tg_row["id"],
                                 ),
                             )
@@ -578,6 +582,14 @@ class Handler(BaseHTTPRequestHandler):
                     """,
                     (day, mode, player_key, client_id, name, score, apples,
                      mutations, duration, 1 if verified else 0, now_ms),
+                )
+            if verified and user:
+                # The same Telegram player can use several devices. Point the whole
+                # history at the latest device so "me" works on day/week/all boards,
+                # even when the best row came from an older phone.
+                conn.execute(
+                    "UPDATE scores SET client_id=?, name=?, verified=1 WHERE player_key=?",
+                    (client_id, name, player_key),
                 )
             best_row = conn.execute(
                 "SELECT score, ts FROM scores WHERE day=? AND mode=? AND player_key=?",
