@@ -83,12 +83,20 @@ def main():
     ev_by_day = defaultdict(Counter)
     ev_total = Counter()
     uniques = defaultdict(set)
+    players = defaultdict(set)
     for row in events:
         day = datetime.fromtimestamp(row["ts"] / 1000, timezone.utc).date().isoformat()
         ev_by_day[day][row["ev"]] += 1
         ev_total[row["ev"]] += 1
         if row["ip_hash"]:
             uniques[day].add(row["ip_hash"])
+        try:
+            props = json.loads(row["props"])
+        except (TypeError, ValueError):
+            props = {}
+        cid = props.get("cid") if isinstance(props, dict) else None
+        if isinstance(cid, str) and 8 <= len(cid) <= 64:
+            players[day].add(cid)
 
     funnel = [
         ("open", "открыли"),
@@ -116,6 +124,15 @@ def main():
         print(f"{label:<20}{n:>8}{p_open:>9}{p_start:>9}")
     print(f"\nоткрытия по дням: " + ", ".join(f"{k[-5:]}: {ev_by_day[k].get('open', 0)}" for k in keys))
     print("уник. IP по дням: " + ", ".join(f"{k[-5:]}: {len(uniques[k])}" for k in keys))
+    print("уник. игроков:   " + ", ".join(f"{k[-5:]}: {len(players[k])}" for k in keys))
+    d1 = []
+    for i in range(len(keys) - 1):
+        cur, nxt = keys[i], keys[i + 1]
+        if players[cur]:
+            kept = len(players[cur] & players[nxt])
+            d1.append(f"{cur[-5:]}: {kept}/{len(players[cur])} ({kept / len(players[cur]) * 100:.0f}%)")
+    if d1:
+        print("вернулись на след. день: " + ", ".join(d1))
 
     section("Последний день: топ")
     last = keys[-1]

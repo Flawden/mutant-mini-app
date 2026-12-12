@@ -401,7 +401,7 @@ function safe(fn) {
   try { return fn(); } catch (e) { return undefined; }
 }
 function track(ev, props) {
-  const payload = { ev, props: props || {}, ts: Date.now() };
+  const payload = { ev, props: Object.assign({ cid: clientId() }, props || {}), ts: Date.now() };
   try { (window.__events = window.__events || []).push(payload); } catch (e) {}
   if (!CFG.analyticsUrl) return;
   const body = JSON.stringify(payload);
