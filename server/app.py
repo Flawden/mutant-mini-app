@@ -19,6 +19,7 @@ import threading
 import time
 import traceback
 import urllib.parse
+import urllib.request
 from collections import deque
 from contextlib import closing
 from datetime import date, datetime, timedelta, timezone
@@ -28,6 +29,33 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 PORT = int(os.environ.get("PORT", "18086"))
 DATA_DIR = os.environ.get("DATA_DIR", "/var/lib/mutant-api")
 BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+WEBHOOK_SECRET = (
+    hashlib.sha256(("mutant-webhook:" + BOT_TOKEN).encode()).hexdigest()
+    if BOT_TOKEN else ""
+)
+GAME_LINK = "https://t.me/MutantAppBot/mutant_game"
+TG_WELCOME = (
+    "🧬 <b>МУТАНТ</b> — змейка, которая мутирует.\n\n"
+    "Каждое яблоко меняет тело и правила: разгон, золотые яблоки, порталы "
+    "и ещё куча сюрпризов.\n\n"
+    "📅 Челлендж дня — одинаковое поле для всех (новый день в 00:00 МСК)\n"
+    "🌍 Топ — за день, 7 дней и всё время\n"
+    "⚔️ Вызовы друзьям и достижения\n\n"
+    "Жми «Играть» и побей мой счёт."
+)
+TG_HELP = (
+    "🎮 <b>Как играть</b>\n"
+    "• Стрелки, WASD, свайп или дуга — поворот\n"
+    "• Space — пауза\n"
+    "• Яблоко = 10 очков, золотое = 30; каждое даёт мутацию\n"
+    "• Золотая рамка ×2 умножает очки\n"
+    "• Врезался в себя или в стену — забег окончен\n\n"
+    "/start — играть · /top — где смотреть топ"
+)
+TG_TOP = (
+    "🌍 Топ открывается в игре: кнопка «🌍 топ» на старте или после забега.\n"
+    "Там переключаются «Классика / Челлендж» и «сегодня / 7 дней / всё время»."
+)
 DB_PATH = os.path.join(DATA_DIR, "mutant.db")
 MAX_BODY = 16 * 1024
 DAY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -212,6 +240,31 @@ def sanitize_name(raw, fallback="Игрок"):
     return s or fallback
 
 
+def tg_send(method, payload):
+    """Best-effort call to the Telegram Bot API. Never blocks the request for long."""
+    if not BOT_TOKEN:
+        return False
+    url = "https://api.telegram.org/bot" + BOT_TOKEN + "/" + method
+    data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            return 200 <= resp.status < 300
+    except Exception:
+        return False
+
+
+def tg_reply(chat_id, text):
+    payload = {
+        "chat_id": chat_id,
+        "text": text,
+        "parse_mode": "HTML",
+        "disable_web_page_preview": True,
+        "reply_markup": {"inline_keyboard": [[{"text": "🎮 Играть", "url": GAME_LINK}]]},
+    }
+    threading.Thread(target=tg_send, args=("sendMessage", payload), daemon=True).start()
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "MutantAPI/1.0"
     protocol_version = "HTTP/1.1"
@@ -302,6 +355,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.rename()
             if path == "/api/event":
                 return self.event()
+            if path == "/api/tg":
+                return self.telegram_webhook()
             return self.send_json(404, {"error": "not found"})
         except Exception:
             traceback.print_exc()
@@ -581,6 +636,35 @@ class Handler(BaseHTTPRequestHandler):
                     (name, client_id),
                 )
         return self.send_json(200, {"ok": True, "updated": cur.rowcount})
+
+    def telegram_webhook(self):
+        if not BOT_TOKEN or not WEBHOOK_SECRET:
+            return self.send_json(404, {"error": "not found"})
+        got = self.headers.get("X-Telegram-Bot-Api-Secret-Token", "") or ""
+        if not hmac.compare_digest(got, WEBHOOK_SECRET):
+            return self.send_json(403, {"error": "forbidden"})
+        body, err = self.read_json()
+        if err:
+            # Acknowledge weird updates instead of making Telegram retry forever.
+            return self.send_json(200, {"ok": True})
+        msg = body.get("message")
+        if not isinstance(msg, dict):
+            return self.send_json(200, {"ok": True})
+        chat = msg.get("chat")
+        if not isinstance(chat, dict) or chat.get("type") != "private":
+            return self.send_json(200, {"ok": True})
+        chat_id = chat.get("id")
+        text = msg.get("text")
+        if not chat_id or not isinstance(text, str):
+            return self.send_json(200, {"ok": True})
+        cmd = text.strip().split(" ", 1)[0].split("@", 1)[0].lower()
+        if cmd in ("/start", "/play", "/game"):
+            tg_reply(chat_id, TG_WELCOME)
+        elif cmd in ("/help", "/rules"):
+            tg_reply(chat_id, TG_HELP)
+        elif cmd in ("/top", "/rating"):
+            tg_reply(chat_id, TG_TOP)
+        return self.send_json(200, {"ok": True})
 
     def event(self):
         if not self.allowed("event-ip", 180, 60) or not self.allowed("event-ip-hour", 1200, 3600):

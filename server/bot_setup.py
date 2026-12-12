@@ -5,10 +5,11 @@ Usage (token from env or /etc/mutant-api.env):
     sudo -u mutant python3 /opt/mutant-api/bot_setup.py
     TELEGRAM_BOT_TOKEN=123:ABC python3 server/bot_setup.py
 
-Sets the short description, description and the persistent menu button.
-Safe to rerun.
+Sets the short description, description, persistent menu button and the
+/start webhook. Safe to rerun.
 """
 
+import hashlib
 import json
 import os
 import sys
@@ -16,6 +17,7 @@ import urllib.request
 
 API = "https://api.telegram.org/bot{token}/{method}"
 GAME_URL = "https://flawden.github.io/mutant-mini-app/"
+WEBHOOK_URL = "https://mutant-api.2-26-67-21.sslip.io/api/tg"
 SHORT = "Змейка, которая мутирует. Челлендж дня, топ и вызовы друзьям."
 DESC = (
     "Каждое яблоко меняет твою змейку: разгон, золотые яблоки, порталы и ещё "
@@ -84,9 +86,21 @@ def main():
         status = "ok" if res.get("ok") else "FAIL: " + str(res.get("description") or res.get("error"))
         print(f"{method}: {status}")
 
+    secret = hashlib.sha256(("mutant-webhook:" + token).encode()).hexdigest()
+    res = call(token, "setWebhook", {
+        "url": WEBHOOK_URL,
+        "secret_token": secret,
+        "allowed_updates": ["message"],
+    })
+    status = "ok" if res.get("ok") else "FAIL: " + str(res.get("description") or res.get("error"))
+    print(f"setWebhook: {status}")
+
     info = call(token, "getWebhookInfo")
     hook = info.get("result", {}) if info.get("ok") else {}
-    print("webhook:", hook.get("url") or "not set (not required for the mini app)")
+    print("webhook url:", hook.get("url") or "not set")
+    print("pending updates:", hook.get("pending_update_count", 0))
+    if hook.get("last_error_message"):
+        print("last webhook error:", hook["last_error_message"])
 
 
 if __name__ == "__main__":
