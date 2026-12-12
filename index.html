@@ -620,9 +620,12 @@ function fmtTime(ms) {
   const s = Math.floor(ms / 1000);
   return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
 }
+// Игровой день считаем по МСК (UTC+3), чтобы челлендж дня и его топ
+// были одинаковыми для игроков во всех часовых поясах.
+const DAY_TZ_OFFSET_MIN = 180;
 function todayKey() {
-  const d = new Date();
-  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  const d = new Date(Date.now() + DAY_TZ_OFFSET_MIN * 60000);
+  return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0') + '-' + String(d.getUTCDate()).padStart(2, '0');
 }
 function makeRng(seedStr) {
   let h = 2166136261;
