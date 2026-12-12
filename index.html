@@ -599,7 +599,8 @@ let lastRank = 0;
 let lastRankScore = 0;
 let lastRankTotal = 0;
 let topMode = 'classic';
-let topPeriod = 'day';
+function validTopPeriod(v) { return v === 'day' || v === 'week' || v === 'all'; }
+let topPeriod = validTopPeriod(store.get('mutant.topPeriod', 'day')) ? store.get('mutant.topPeriod', 'day') : 'day';
 let topReturn = 'start';
 let topLoadSeq = 0;
 
@@ -918,9 +919,10 @@ function setTopMode(mode) {
   loadTop();
 }
 function setTopPeriod(period) {
-  if (period !== 'day' && period !== 'week' && period !== 'all') return;
+  if (!validTopPeriod(period)) return;
   if (topPeriod === period) return;
   topPeriod = period;
+  store.set('mutant.topPeriod', period);
   syncTopTabs();
   track('top_period', { period });
   loadTop();
@@ -965,7 +967,6 @@ async function saveName() {
 function openTop(from) {
   topReturn = from === 'over' ? 'over' : 'start';
   topMode = (from === 'over' && dailyMode) ? 'daily' : 'classic';
-  topPeriod = 'day';
   hideNameEdit();
   syncTopTabs();
   showPanel('top');
