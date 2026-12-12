@@ -868,6 +868,9 @@ class Handler(BaseHTTPRequestHandler):
             total = conn.execute(
                 "SELECT COUNT(*) FROM scores WHERE day=? AND mode=?", (day, mode)
             ).fetchone()[0]
+            leader = conn.execute(
+                "SELECT MAX(score) FROM scores WHERE day=? AND mode=?", (day, mode)
+            ).fetchone()[0] or 0
 
         if improved and verified and best_score == score and score > prev_score:
             notify_overtaken(day, mode, player_key, name, score, prev_score)
@@ -880,6 +883,8 @@ class Handler(BaseHTTPRequestHandler):
             "best": best_score,
             "rank": better + 1,
             "total": total,
+            "leader": leader,
+            "gap": max(0, leader - score),
             "verified": bool(verified),
         })
 

@@ -8,10 +8,22 @@
 <meta property="og:title" content="МУТАНТ — змейка с мутациями">
 <meta property="og:description" content="Ешь яблоки, переживай мутации, бей рекорды. Челлендж дня и вызовы друзьям.">
 <meta property="og:image" content="https://flawden.github.io/mutant-mini-app/cover-640x360.png">
+<meta property="og:image:width" content="640">
+<meta property="og:image:height" content="360">
+<meta property="og:image:alt" content="МУТАНТ — неоновая змейка с мутациями">
 <meta property="og:url" content="https://t.me/MutantAppBot/mutant_game">
+<meta property="og:site_name" content="МУТАНТ">
+<meta property="og:locale" content="ru_RU">
+<meta name="description" content="МУТАНТ — змейка с мутациями: каждое яблоко меняет правила. Челлендж дня, глобальный топ и вызовы друзьям. Играй прямо в Telegram.">
 <meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="МУТАНТ — змейка с мутациями">
+<meta name="twitter:description" content="Каждое яблоко меняет правила. Челлендж дня, топ и вызовы друзьям.">
+<meta name="twitter:image" content="https://flawden.github.io/mutant-mini-app/cover-640x360.png">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <title>МУТАНТ — змейка с мутациями</title>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"VideoGame","name":"МУТАНТ","alternateName":"MUTANT","description":"Змейка с мутациями: каждое яблоко меняет правила игры. Челлендж дня, глобальный топ, вызовы друзьям.","url":"https://flawden.github.io/mutant-mini-app/","image":"https://flawden.github.io/mutant-mini-app/cover-640x360.png","applicationCategory":"GameApplication","operatingSystem":"Web, Telegram","inLanguage":"ru","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","name":"Flawden"}}
+</script>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='88'%3E%F0%9F%A7%AC%3C/text%3E%3C/svg%3E">
 <style>
 :root{
@@ -914,12 +926,14 @@ function submitScore() {
     lastRankScore = res.best;
     lastRankTotal = res.total;
     if (rankEl) {
-      rankEl.textContent = `🌍 #${res.rank} из ${res.total} · топ дня · ${dailyMode ? 'челлендж' : 'классика'} · лучший ${res.best}`;
+      const gapTag = res.rank > 1 && res.gap > 0 ? ` · до 🥇 ${res.gap}` : '';
+      rankEl.textContent = `🌍 #${res.rank} из ${res.total}${gapTag} · ${dailyMode ? 'челлендж' : 'классика'} · лучший ${res.best}`;
       rankEl.classList.remove('hidden');
     }
     track('score_submit', {
       rank: res.rank,
       total: res.total,
+      gap: res.gap,
       improved: res.improved,
       daily: dailyMode
     });

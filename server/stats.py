@@ -82,6 +82,7 @@ def main():
 
     ev_by_day = defaultdict(Counter)
     ev_total = Counter()
+    sources = Counter()
     uniques = defaultdict(set)
     players = defaultdict(set)
     for row in events:
@@ -94,7 +95,22 @@ def main():
             props = json.loads(row["props"])
         except (TypeError, ValueError):
             props = {}
-        cid = props.get("cid") if isinstance(props, dict) else None
+        if not isinstance(props, dict):
+            props = {}
+        sp = props.get("sp")
+        if row["ev"] == "open":
+            sp = sp if isinstance(sp, str) else ""
+            if not sp:
+                sources["прямой вход"] += 1
+            elif sp.startswith("cs"):
+                sources["вызов"] += 1
+            elif sp == "top":
+                sources["топ"] += 1
+            elif sp in ("remind", "start"):
+                sources["напоминание"] += 1
+            else:
+                sources["другое"] += 1
+        cid = props.get("cid")
         if isinstance(cid, str) and 8 <= len(cid) <= 64:
             players[day].add(cid)
 
@@ -134,6 +150,15 @@ def main():
             d1.append(f"{cur[-5:]}: {kept}/{len(players[cur])} ({kept / len(players[cur]) * 100:.0f}%)")
     if d1:
         print("вернулись на след. день: " + ", ".join(d1))
+    if sources:
+        total_src = sum(sources.values())
+        print(
+            "источники входов:   "
+            + " · ".join(
+                f"{label} {n} ({n / total_src * 100:.0f}%)"
+                for label, n in sources.most_common()
+            )
+        )
 
     section("Бот")
     try:
