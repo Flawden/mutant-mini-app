@@ -41,6 +41,7 @@ TG_WELCOME = (
     "📅 Челлендж дня — одинаковое поле для всех (новый день в 00:00 МСК)\n"
     "🌍 Топ — за день, 7 дней и всё время\n"
     "⚔️ Вызовы друзьям и достижения\n\n"
+    "🔔 Раз в день напомню про новый челлендж. Выключить: /stop\n\n"
     "Жми «Играть» и побей мой счёт."
 )
 TG_HELP = (
@@ -50,12 +51,13 @@ TG_HELP = (
     "• Яблоко = 10 очков, золотое = 30; каждое даёт мутацию\n"
     "• Золотая рамка ×2 умножает очки\n"
     "• Врезался в себя или в стену — забег окончен\n\n"
-    "/start — играть · /top — где смотреть топ"
+    "/start — играть · /top — текущий топ · /stop — без напоминаний"
 )
-TG_TOP = (
-    "🌍 Топ открывается в игре: кнопка «🌍 топ» на старте или после забега.\n"
+TG_TOP_HINT = (
+    "🌍 Полный топ — в игре: кнопка «🌍 топ» на старте или после забега.\n"
     "Там переключаются «Классика / Челлендж» и «сегодня / 7 дней / всё время»."
 )
+TG_NO_REMIND = "Ок, напоминания выключены. Вернуть: /start"
 DB_PATH = os.path.join(DATA_DIR, "mutant.db")
 MAX_BODY = 16 * 1024
 DAY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -109,6 +111,15 @@ def init_db():
                 ts INTEGER NOT NULL
             );
             CREATE INDEX IF NOT EXISTS idx_events_ev_ts ON events(ev, ts);
+            CREATE TABLE IF NOT EXISTS subs (
+                user_id INTEGER PRIMARY KEY,
+                chat_id INTEGER NOT NULL,
+                name TEXT NOT NULL DEFAULT '',
+                active INTEGER NOT NULL DEFAULT 1,
+                created_ts INTEGER NOT NULL,
+                last_sent TEXT NOT NULL DEFAULT ''
+            );
+            CREATE INDEX IF NOT EXISTS idx_subs_active ON subs(active);
             """
         )
 
@@ -240,6 +251,86 @@ def sanitize_name(raw, fallback="Игрок"):
     return s or fallback
 
 
+def msk_today():
+    return (datetime.now(timezone.utc) + timedelta(hours=3)).date().isoformat()
+
+
+def period_range(period, anchor):
+    if period == "all":
+        return None, None
+    if period == "week":
+        return (date.fromisoformat(anchor) - timedelta(days=6)).isoformat(), anchor
+    return anchor, anchor
+
+
+def board_top(conn, mode, period, anchor, limit):
+    start, end = period_range(period, anchor)
+    where = "mode=?"
+    params = [mode]
+    if period != "all":
+        where += " AND day>=? AND day<=?"
+        params += [start, end]
+    sql = f"""
+        WITH best AS (
+            SELECT player_key, name, score, ts, verified,
+                   ROW_NUMBER() OVER (
+                       PARTITION BY player_key ORDER BY score DESC, ts ASC
+                   ) AS rn
+            FROM scores WHERE {where}
+        ), board AS (
+            SELECT name, score, verified,
+                   ROW_NUMBER() OVER (ORDER BY score DESC, ts ASC) AS rank_no
+            FROM best WHERE rn=1
+        )
+        SELECT name, score, verified, rank_no FROM board ORDER BY rank_no LIMIT ?
+    """
+    return conn.execute(sql, (*params, limit)).fetchall()
+
+
+def plural_ru(n, one, few, many):
+    n = abs(int(n))
+    if n % 10 == 1 and n % 100 != 11:
+        return one
+    if 2 <= n % 10 <= 4 and not 12 <= n % 100 <= 14:
+        return few
+    return many
+
+
+def tg_top_text():
+    today = msk_today()
+    start, _ = period_range("week", today)
+    with closing(db()) as conn:
+        day_rows = board_top(conn, "classic", "day", today, 5)
+        week_rows = board_top(conn, "classic", "week", today, 3)
+        daily_rows = board_top(conn, "daily", "day", today, 3)
+        week_total = conn.execute(
+            "SELECT COUNT(DISTINCT player_key) FROM scores "
+            "WHERE mode='classic' AND day>=? AND day<=?",
+            (start, today),
+        ).fetchone()[0]
+
+    def line(i, row):
+        mark = " ✓" if row["verified"] else ""
+        return f"{i}. {row['name']}{mark} — <b>{row['score']}</b>"
+
+    parts = ["🏆 <b>Топ классики · сегодня</b>"]
+    if day_rows:
+        parts += [line(r["rank_no"], r) for r in day_rows]
+    else:
+        parts.append("Пока пусто — займи первое место.")
+    if daily_rows:
+        parts.append("\n📅 <b>Челлендж дня</b>")
+        parts += [line(r["rank_no"], r) for r in daily_rows]
+    if week_rows:
+        parts.append(
+            f"\n🔥 <b>За 7 дней</b> · {week_total} "
+            + plural_ru(week_total, "игрок", "игрока", "игроков")
+        )
+        parts += [line(r["rank_no"], r) for r in week_rows]
+    parts.append("\nПолный топ: день / 7 дней / всё время — в игре.")
+    return "\n".join(parts)
+
+
 def tg_send(method, payload):
     """Best-effort call to the Telegram Bot API. Never blocks the request for long."""
     if not BOT_TOKEN:
@@ -254,13 +345,15 @@ def tg_send(method, payload):
         return False
 
 
-def tg_reply(chat_id, text):
+def tg_reply(chat_id, text, buttons=None):
+    if buttons is None:
+        buttons = [[{"text": "🎮 Играть", "url": GAME_LINK}]]
     payload = {
         "chat_id": chat_id,
         "text": text,
         "parse_mode": "HTML",
         "disable_web_page_preview": True,
-        "reply_markup": {"inline_keyboard": [[{"text": "🎮 Играть", "url": GAME_LINK}]]},
+        "reply_markup": {"inline_keyboard": buttons},
     }
     threading.Thread(target=tg_send, args=("sendMessage", payload), daemon=True).start()
 
@@ -366,11 +459,13 @@ class Handler(BaseHTTPRequestHandler):
         with closing(db()) as conn, conn:
             scores = conn.execute("SELECT COUNT(*) FROM scores").fetchone()[0]
             events = conn.execute("SELECT COUNT(*) FROM events").fetchone()[0]
+            subs = conn.execute("SELECT COUNT(*) FROM subs WHERE active=1").fetchone()[0]
         return self.send_json(200, {
             "ok": True,
             "version": "1.0",
             "scores": scores,
             "events": events,
+            "subs": subs,
             "verified_scores": bool(BOT_TOKEN),
             "ts": int(time.time()),
         })
@@ -669,13 +764,43 @@ class Handler(BaseHTTPRequestHandler):
         text = msg.get("text")
         if not chat_id or not isinstance(text, str):
             return self.send_json(200, {"ok": True})
+        frm = msg.get("from")
+        user_id = frm.get("id") if isinstance(frm, dict) else None
+        if not isinstance(user_id, int):
+            user_id = None
         cmd = text.strip().split(" ", 1)[0].split("@", 1)[0].lower()
         if cmd in ("/start", "/play", "/game"):
+            if user_id:
+                name = sanitize_name(
+                    (frm.get("first_name") or "") + " " + (frm.get("last_name") or ""),
+                    sanitize_name(frm.get("username") or "", "Игрок"),
+                )
+                with db_lock, closing(db()) as conn, conn:
+                    conn.execute(
+                        "INSERT INTO subs(user_id, chat_id, name, active, created_ts, last_sent) "
+                        "VALUES(?,?,?,1,?,'') "
+                        "ON CONFLICT(user_id) DO UPDATE SET chat_id=excluded.chat_id, "
+                        "name=excluded.name, active=1",
+                        (user_id, chat_id, name, int(time.time())),
+                    )
             tg_reply(chat_id, TG_WELCOME)
+        elif cmd in ("/stop", "/unsubscribe"):
+            if user_id:
+                with db_lock, closing(db()) as conn, conn:
+                    conn.execute("UPDATE subs SET active=0 WHERE user_id=?", (user_id,))
+            tg_reply(chat_id, TG_NO_REMIND)
         elif cmd in ("/help", "/rules"):
             tg_reply(chat_id, TG_HELP)
         elif cmd in ("/top", "/rating"):
-            tg_reply(chat_id, TG_TOP)
+            try:
+                text = tg_top_text()
+            except Exception:
+                traceback.print_exc()
+                text = TG_TOP_HINT
+            tg_reply(chat_id, text, [[
+                {"text": "🌍 Открыть топ", "url": GAME_LINK + "?startapp=top"},
+                {"text": "🎮 Играть", "url": GAME_LINK},
+            ]])
         return self.send_json(200, {"ok": True})
 
     def event(self):

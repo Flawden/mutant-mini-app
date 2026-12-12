@@ -2099,6 +2099,7 @@ function init() {
   initProgress();
   initStoryBtn();
   initTop();
+  if (getStartParam().trim().toLowerCase() === 'top') openTop('start');
   tgInit();
   resize();
   new ResizeObserver(resize).observe(canvas);

@@ -19,7 +19,10 @@ sudo install -d -o mutant -g mutant -m 0750 "$APP_DIR" "$DATA_DIR"
 sudo install -o mutant -g mutant -m 0644 "$SRC_DIR/app.py" "$APP_DIR/app.py"
 sudo install -o mutant -g mutant -m 0644 "$SRC_DIR/stats.py" "$APP_DIR/stats.py"
 sudo install -o mutant -g mutant -m 0644 "$SRC_DIR/bot_setup.py" "$APP_DIR/bot_setup.py"
+sudo install -o mutant -g mutant -m 0644 "$SRC_DIR/notify.py" "$APP_DIR/notify.py"
 sudo install -o root -g root -m 0644 "$SRC_DIR/mutant-api.service" /etc/systemd/system/mutant-api.service
+sudo install -o root -g root -m 0644 "$SRC_DIR/mutant-daily.service" /etc/systemd/system/mutant-daily.service
+sudo install -o root -g root -m 0644 "$SRC_DIR/mutant-daily.timer" /etc/systemd/system/mutant-daily.timer
 
 # Keep the certbot-modified vhost on later deploys. Remove it manually to regenerate.
 if [ ! -f /etc/nginx/sites-available/mutant-api ]; then
@@ -34,9 +37,11 @@ sudo nginx -t
 sudo systemctl daemon-reload
 sudo systemctl enable mutant-api >/dev/null
 sudo systemctl restart mutant-api
+sudo systemctl enable --now mutant-daily.timer >/dev/null
 sleep 1
 curl -fsS "http://127.0.0.1:$PORT/api/health"
 echo
+sudo -u mutant python3 "$APP_DIR/notify.py" --dry-run || true
 sudo systemctl reload nginx
 
 if [ ! -d "/etc/letsencrypt/live/$DOMAIN" ]; then

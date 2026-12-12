@@ -75,8 +75,9 @@ def main():
             {
                 "commands": [
                     {"command": "start", "description": "Играть в МУТАНТ"},
-                    {"command": "top", "description": "Где смотреть топ"},
+                    {"command": "top", "description": "Текущий топ"},
                     {"command": "help", "description": "Правила и управление"},
+                    {"command": "stop", "description": "Выключить напоминания"},
                 ]
             },
         ),

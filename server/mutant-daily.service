@@ -1,0 +1,23 @@
+[Unit]
+Description=MUTANT daily challenge reminder
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=mutant
+Group=mutant
+WorkingDirectory=/opt/mutant-api
+Environment=DATA_DIR=/var/lib/mutant-api
+EnvironmentFile=-/etc/mutant-api.env
+ExecStart=/usr/bin/python3 /opt/mutant-api/notify.py
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/mutant-api
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
