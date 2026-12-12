@@ -493,7 +493,7 @@ class Handler(BaseHTTPRequestHandler):
         period = (qs.get("period", ["day"])[0] or "day").lower()
         if period not in ("day", "week", "all"):
             return self.send_json(400, {"error": "bad period"})
-        today = datetime.now(timezone.utc).date().isoformat()
+        today = msk_today()
         anchor = read_day(qs.get("day", [""])[0]) or today
         start = end = anchor
         if period == "week":
