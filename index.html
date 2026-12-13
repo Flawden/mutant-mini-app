@@ -731,7 +731,9 @@ function syncChallengeUI() {
     document.querySelector('#challengeScore').textContent = challengeTarget;
     document.querySelector('#targetValue').textContent = challengeTarget;
   }
-  const pillOn = on && (state === 'playing' || state === 'paused');
+  const startBtn = document.querySelector('#btnStart');
+  if (startBtn) startBtn.textContent = on ? `принять вызов · ${challengeTarget}` : 'играть';
+  const pillOn = on && !dailyMode && (state === 'playing' || state === 'paused');
   document.querySelector('#targetPill').classList.toggle('hidden', !pillOn);
 }
 function keyToUTC(k) {
@@ -956,8 +958,8 @@ function submitScore() {
     duration: Math.max(1, Math.round(elapsed / 1000)),
     name: playerName(),
     clientId: clientId(),
-    challenger: challengeFrom || 0,
-    challengeTarget: challengeFrom ? challengeTargetRun : 0,
+    challenger: !dailyMode && challengeFrom && challengeTargetRun > 0 ? challengeFrom : 0,
+    challengeTarget: !dailyMode && challengeFrom ? challengeTargetRun : 0,
     initData: (tg && tg.initData) || ''
   };
   const rankEl = $('#overRank');
@@ -1413,7 +1415,7 @@ function showOver() {
 
   let challengeLine = '';
   let challengeWin = false;
-  if (challengeTarget > 0) {
+  if (challengeTarget > 0 && !dailyMode) {
     challengeWin = score >= challengeTarget;
     challengeTargetRun = challengeTarget;
     challengeWonRun = challengeWin;

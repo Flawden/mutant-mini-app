@@ -438,7 +438,7 @@ def notify_challenge_accepted(challenger_id, player_name, score, target):
     never learn they accepted, so you never come back. One ping per challenger
     per hour, Telegram-verified players only, sent off the request thread.
     """
-    if not BOT_TOKEN or challenger_id <= 0 or score < 20:
+    if not BOT_TOKEN or challenger_id <= 0 or target <= 0 or score < 20:
         return
     now = time.time()
     with _CHALLENGE_LOCK:
