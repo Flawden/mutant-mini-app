@@ -896,6 +896,52 @@ function apiFetch(path, opts, timeoutMs) {
   const o = Object.assign({ cache: 'no-store' }, opts || {}, { signal: ctrl.signal });
   return fetch(apiUrl(path), o).finally(() => clearTimeout(timer));
 }
+const OUTBOX_KEY = 'mutant.outbox.v1';
+const OUTBOX_TTL = 7 * 24 * 60 * 60 * 1000;
+function outboxLoad() {
+  try {
+    const list = JSON.parse(store.get(OUTBOX_KEY, '[]'));
+    return Array.isArray(list) ? list : [];
+  } catch (e) {
+    return [];
+  }
+}
+function outboxSave(list) {
+  try { store.set(OUTBOX_KEY, JSON.stringify(list.slice(-5))); } catch (e) {}
+}
+function outboxAdd(payload) {
+  if (!payload || !payload.day || !payload.mode) return;
+  const list = outboxLoad();
+  const idx = list.findIndex((p) => p && p.day === payload.day && p.mode === payload.mode);
+  const prev = idx >= 0 ? list[idx] : null;
+  const item = prev && Number(prev.score) > Number(payload.score)
+    ? prev
+    : Object.assign({}, payload, { _ts: Date.now() });
+  if (idx >= 0) list.splice(idx, 1);
+  list.push(item);
+  outboxSave(list);
+}
+async function flushOutbox() {
+  const list = outboxLoad();
+  if (!list.length) return;
+  const left = [];
+  for (const item of list) {
+    if (!item || !item.day || Date.now() - (item._ts || 0) > OUTBOX_TTL) continue;
+    const body = Object.assign({}, item);
+    delete body._ts;
+    try {
+      const r = await apiFetch('/api/score', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      if (!r.ok && r.status !== 400) left.push(item);
+    } catch (e) {
+      left.push(item);
+    }
+  }
+  outboxSave(left);
+}
 function submitScore() {
   if (scoreSubmitted || score < 10 || apples < 1) return null;
   scoreSubmitted = true;
@@ -921,7 +967,13 @@ function submitScore() {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
     keepalive: true
-  }).then((r) => (r.ok ? r.json() : null)).then((res) => {
+  }).then((r) => {
+    if (!r.ok) {
+      if (r.status >= 500 || r.status === 429) outboxAdd(payload);
+      return null;
+    }
+    return r.json();
+  }).then((res) => {
     if (!res || !res.ok || myRun !== runId) return res;
     lastRank = res.rank;
     lastRankScore = res.best;
@@ -939,7 +991,10 @@ function submitScore() {
       daily: dailyMode
     });
     return res;
-  }).catch(() => null);
+  }).catch(() => {
+    outboxAdd(payload);
+    return null;
+  });
 }
 function syncTopTabs() {
   document.querySelectorAll('#topTabs .lb-tab').forEach((b) => {
@@ -2150,6 +2205,8 @@ function init() {
   initStoryBtn();
   initTop();
   initRemind();
+  flushOutbox();
+  window.addEventListener('online', flushOutbox);
   if (getStartParam().trim().toLowerCase() === 'top') openTop('start');
   tgInit();
   resize();
