@@ -131,6 +131,7 @@ kbd{font:inherit;font-size:.85em;padding:1px 5px;border-radius:4px;background:rg
 .stats span{display:block;font-size:8px;letter-spacing:.14em;color:#6f8579;margin-bottom:5px}
 .stats b{font-size:15px;color:#e9fff1;font-variant-numeric:tabular-nums;font-weight:700}
 .daily-note{margin-top:10px;font-size:10px;letter-spacing:.08em;color:#8fd7c8;min-height:1.2em}
+.live-note{margin-top:4px;font-size:9.5px;letter-spacing:.07em;color:#6f8579;min-height:1.1em}
 .challenge-card{margin-top:12px;padding:10px 12px 11px;border-radius:14px;border:1px solid rgba(255,93,143,.35);
   background:linear-gradient(180deg,rgba(255,93,143,.12),rgba(255,93,143,.03));line-height:1.25}
 .cc-kicker{display:block;font-size:8.5px;letter-spacing:.24em;color:#ff8fae;margin-bottom:2px}
@@ -271,7 +272,7 @@ kbd{font:inherit;font-size:.85em;padding:1px 5px;border-radius:4px;background:rg
         <div class="challenge-card hidden" id="challengeCard">
           <span class="cc-kicker">⚔️ ТЕБЯ ВЫЗВАЛИ</span>
           <span class="cc-score" id="challengeScore">0</span>
-          <span class="cc-text">Побей этот счёт — и отправь ответный вызов.</span>
+          <span class="cc-text" id="challengeHint">Побей этот счёт — и отправь ответный вызов.</span>
         </div>
         <button class="btn" id="btnStart">ПОГНАЛИ</button>
         <button class="btn ghost" id="btnDaily">ЧЕЛЛЕНДЖ ДНЯ</button>
@@ -282,6 +283,7 @@ kbd{font:inherit;font-size:.85em;padding:1px 5px;border-radius:4px;background:rg
           <button class="linkbtn" id="btnAch" title="Достижения">🏆 <span id="achCount">0/11</span><span class="ach-label"> · достижения</span></button>
         </div>
         <p class="daily-note" id="dailyNote"></p>
+        <p class="live-note" id="liveNote"></p>
         <p class="hint"><kbd>← ↑ ↓ →</kbd> / <kbd>WASD</kbd> · свайп или дуга · <kbd>Space</kbd> — пауза</p>
       </section>
 
@@ -505,15 +507,16 @@ function rankTag(shareScore) {
   return ` Я #${lastRank} в топе ${dailyMode ? 'челленджа' : 'классики'}${lastRankTotal ? ' из ' + lastRankTotal : ''}.`;
 }
 function buildShare(shareScore) {
-  const url = challengeLink(shareScore);
+  const url = challengeLink(shareScore, dailyMode ? 0 : runSeed);
   const modeTag = dailyMode ? ' (челлендж дня)' : '';
   const rank = rankTag(shareScore);
   const len = snake ? snake.length : 3;
+  const sameField = !dailyMode && runSeed > 0 ? ' на том же поле' : '';
   let text;
   if (challengeWonRun && challengeTargetRun > 0) {
-    text = `⚔️ Я побил твой счёт ${challengeTargetRun} в «МУТАНТЕ»${modeTag}! Мой результат: ${shareScore} 🧬🐍${rank} Ответишь?`;
+    text = `⚔️ Я побил твой счёт ${challengeTargetRun} в «МУТАНТЕ»${modeTag}! Мой результат: ${shareScore} 🧬🐍${rank} Ответишь${sameField}?`;
   } else {
-    text = `⚔️ Побей мой счёт: ${shareScore} очков в «МУТАНТЕ»${modeTag} 🧬🐍 Длина ${len}, мутаций ${mutationsCount}.${rank} Сможешь?`;
+    text = `⚔️ Побей мой счёт: ${shareScore} очков в «МУТАНТЕ»${modeTag} 🧬🐍 Длина ${len}, мутаций ${mutationsCount}.${rank} Сможешь побить${sameField}?`;
   }
   return { text, url };
 }
@@ -553,7 +556,7 @@ function shareStory() {
   const shareScore = (state === 'over' || state === 'dying') ? score : best;
   if (shareScore <= 0) { shareInvite(); return; }
   if (!storySupported()) { shareRun(); return; }
-  const url = challengeLink(shareScore);
+  const url = challengeLink(shareScore, dailyMode ? 0 : runSeed);
   const modeTag = dailyMode ? ' (челлендж дня)' : '';
   const rank = rankTag(shareScore);
   const text = challengeWonRun && challengeTargetRun > 0
@@ -588,6 +591,7 @@ function shareRun() {
 /* ---------- state ---------- */
 let state = 'menu';               // menu | playing | paused | dying | over
 let snake, dir, queue, food, acc, elapsed;
+let foodOrder = [], foodPos = 0;
 let active = {};                  // id -> { until, dur }
 let portals = null;               // { a, b }
 let particles = [], popups = [];
@@ -608,6 +612,8 @@ let dailyDate = '';
 let rngFn = Math.random;
 let challengeTarget = 0;
 let challengeFrom = 0;
+let challengeSeed = 0;
+let runSeed = 0;
 let challengeWonRun = false;
 let challengeTargetRun = 0;
 let achToastQueue = [];
@@ -673,6 +679,23 @@ function updateDailyNote() {
     el.textContent = (db > 0 ? `Челлендж ${dk}: твой лучший — ${db}` : `Челлендж ${dk}: одинаковое поле для всех`) + suffix;
   }
 }
+async function loadLiveNote() {
+  const el = document.querySelector('#liveNote');
+  if (!el) return;
+  try {
+    const r = await apiFetch('/api/top?mode=classic&period=day&day=' + todayKey() + '&limit=1');
+    if (!r.ok) return;
+    const data = await r.json();
+    const total = Number(data.total) || 0;
+    if (total <= 0) {
+      el.textContent = '🌍 сегодня ещё никто не играл — займи первое место';
+      return;
+    }
+    const top = data.entries && data.entries[0];
+    const word = pluralRu(total, 'игрок', 'игрока', 'игроков');
+    el.textContent = `🌍 сегодня ${total} ${word}${top ? ' · лучший ' + top.score : ''}`;
+  } catch (e) {}
+}
 
 /* ---------- meta progress: challenges, streak, achievements ---------- */
 const ACHIEVEMENTS = [
@@ -699,11 +722,15 @@ function getStartParam() {
   return String(p || '');
 }
 function parseChallengeParam(p) {
-  const m = /^cs([1-9]\d{0,5})(?:u\d{1,12})?$/.exec(String(p || ''));
+  const m = /^cs([1-9]\d{0,5})(?:u\d{1,12})?(?:s\d{1,9})?$/.exec(String(p || ''));
   return m ? Number(m[1]) : 0;
 }
 function parseChallengeFrom(p) {
-  const m = /^cs[1-9]\d{0,5}u(\d{1,12})$/.exec(String(p || ''));
+  const m = /^cs[1-9]\d{0,5}u(\d{1,12})(?:s\d{1,9})?$/.exec(String(p || ''));
+  return m ? Number(m[1]) : 0;
+}
+function parseChallengeSeed(p) {
+  const m = /^cs[1-9]\d{0,5}(?:u\d{1,12})?s(\d{1,9})$/.exec(String(p || ''));
   return m ? Number(m[1]) : 0;
 }
 function myTgId() {
@@ -716,11 +743,13 @@ function shareBase() {
   const m = /^https?:\/\/[^?#]+/.exec(location.href);
   return m ? m[0] : (CFG.appUrl || 'https://t.me');
 }
-function challengeLink(value) {
+function challengeLink(value, seed) {
   const base = shareBase();
   const n = Math.max(1, Math.min(999999, Math.round(Number(value) || 0)));
   const uid = myTgId();
-  return base + (base.includes('?') ? '&' : '?') + 'startapp=cs' + n + (uid ? 'u' + uid : '');
+  const sd = Math.floor(Number(seed) || 0);
+  const seedTag = sd > 0 ? 's' + sd : '';
+  return base + (base.includes('?') ? '&' : '?') + 'startapp=cs' + n + (uid ? 'u' + uid : '') + seedTag;
 }
 function syncChallengeUI() {
   const on = challengeTarget > 0;
@@ -730,9 +759,15 @@ function syncChallengeUI() {
   if (on) {
     document.querySelector('#challengeScore').textContent = challengeTarget;
     document.querySelector('#targetValue').textContent = challengeTarget;
+    const hint = document.querySelector('#challengeHint');
+    if (hint) {
+      hint.textContent = challengeSeed
+        ? 'Еда и мутации те же, что у автора вызова. Побей его счёт.'
+        : 'Побей этот счёт — и отправь ответный вызов.';
+    }
   }
   const startBtn = document.querySelector('#btnStart');
-  if (startBtn) startBtn.textContent = on ? `принять вызов · ${challengeTarget}` : 'играть';
+  if (startBtn) startBtn.textContent = on ? `ПРИНЯТЬ ВЫЗОВ · ${challengeTarget}` : 'ПОГНАЛИ';
   const pillOn = on && !dailyMode && (state === 'playing' || state === 'paused');
   document.querySelector('#targetPill').classList.toggle('hidden', !pillOn);
 }
@@ -839,8 +874,9 @@ function initProgress() {
   const sp = getStartParam();
   challengeTarget = parseChallengeParam(sp);
   challengeFrom = parseChallengeFrom(sp);
+  challengeSeed = parseChallengeSeed(sp);
   if (challengeTarget > 0) {
-    track('challenge_open', { target: challengeTarget, from: challengeFrom || 0 });
+    track('challenge_open', { target: challengeTarget, from: challengeFrom || 0, seeded: !!challengeSeed });
     haptic('light');
   }
   updateAchCounts();
@@ -992,6 +1028,7 @@ function submitScore() {
       improved: res.improved,
       daily: dailyMode
     });
+    loadLiveNote();
     return res;
   }).catch(() => {
     outboxAdd(payload);
@@ -1273,10 +1310,26 @@ function occupied(x, y) {
   if (portals && ((portals.a.x === x && portals.a.y === y) || (portals.b.x === x && portals.b.y === y))) return true;
   return false;
 }
+function buildFoodOrder() {
+  const cells = [];
+  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) cells.push({ x, y });
+  for (let i = cells.length - 1; i > 0; i--) {
+    const j = randInt(i + 1);
+    const t = cells[i]; cells[i] = cells[j]; cells[j] = t;
+  }
+  return cells;
+}
 function spawnFood() {
-  const free = [];
-  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) if (!occupied(x, y)) free.push({ x, y });
-  food = free.length ? free[randInt(free.length)] : null;
+  if (!foodOrder.length) foodOrder = buildFoodOrder();
+  for (let k = 0; k < foodOrder.length; k++) {
+    const cell = foodOrder[(foodPos + k) % foodOrder.length];
+    if (!occupied(cell.x, cell.y)) {
+      foodPos = (foodPos + k + 1) % foodOrder.length;
+      food = { x: cell.x, y: cell.y };
+      return;
+    }
+  }
+  food = null;
 }
 function makePortals() {
   const cand = [];
@@ -1295,6 +1348,8 @@ function resetGame() {
   dir = { x: 1, y: 0 };
   queue = [];
   food = null;
+  foodOrder = [];
+  foodPos = 0;
   acc = 0;
   elapsed = 0;
   active = {};
@@ -1316,9 +1371,11 @@ function resetGame() {
 
 function startGame(opts) {
   const isDaily = !!(opts && opts.daily);
+  const seedArg = opts && Number(opts.seed);
   dailyMode = isDaily;
   dailyDate = isDaily ? todayKey() : '';
-  rngFn = isDaily ? makeRng('mutant:' + dailyDate) : Math.random;
+  runSeed = isDaily ? 0 : (Number.isFinite(seedArg) && seedArg > 0 ? Math.floor(seedArg) : Math.floor(Math.random() * 999999999) || 1);
+  rngFn = isDaily ? makeRng('mutant:' + dailyDate) : makeRng('run:' + runSeed);
   challengeWonRun = false;
   challengeTargetRun = 0;
   scoreSubmitted = false;
@@ -1818,7 +1875,10 @@ document.querySelectorAll('#dpad button').forEach((b) => {
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
 /* buttons */
-$('#btnStart').addEventListener('click', () => startGame({ daily: false }));
+$('#btnStart').addEventListener('click', () => startGame({
+  daily: false,
+  seed: challengeTarget > 0 ? challengeSeed : 0,
+}));
 $('#btnDaily').addEventListener('click', () => startGame({ daily: true }));
 $('#btnAgain').addEventListener('click', () => startGame({ daily: dailyMode }));
 $('#btnResume').addEventListener('click', resumeGame);
@@ -2203,6 +2263,7 @@ function init() {
   syncPauseBtn();
   showPanel('start');
   updateDailyNote();
+  loadLiveNote();
   initProgress();
   initStoryBtn();
   initTop();
