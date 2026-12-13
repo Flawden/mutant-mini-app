@@ -178,6 +178,7 @@ def main():
     print(
         f"/start: {ev_total.get('bot_start', 0)} · "
         f"/top: {ev_total.get('bot_top', 0)} · "
+        f"/me: {ev_total.get('bot_me', 0)} · "
         f"/stop: {ev_total.get('bot_stop', 0)}"
     )
     print(f"напоминаний отправлено: {reminders}")

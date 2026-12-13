@@ -51,7 +51,7 @@ TG_HELP = (
     "• Яблоко = 10 очков, золотое = 30; каждое даёт мутацию\n"
     "• Золотая рамка ×2 умножает очки\n"
     "• Врезался в себя или в стену — забег окончен\n\n"
-    "/start — играть · /top — текущий топ · /stop — без напоминаний"
+    "/start — играть · /top — текущий топ · /me — мой счёт · /stop — без напоминаний"
 )
 TG_TOP_HINT = (
     "🌍 Полный топ — в игре: кнопка «🌍 топ» на старте или после забега.\n"
@@ -333,6 +333,70 @@ def tg_top_text():
         parts += [line(r["rank_no"], r) for r in week_rows]
     parts.append("\nПолный топ: день / 7 дней / всё время — в игре.")
     return "\n".join(parts)
+
+
+def personal_place(conn, player_key, mode, start=None, end=None):
+    where = "mode=?"
+    params = [mode]
+    if start and end:
+        where += " AND day>=? AND day<=?"
+        params += [start, end]
+    rows = conn.execute(
+        f"""
+        WITH best AS (
+            SELECT player_key, score, ts,
+                   ROW_NUMBER() OVER (
+                       PARTITION BY player_key ORDER BY score DESC, ts ASC
+                   ) AS rn
+            FROM scores WHERE {where}
+        )
+        SELECT player_key, score, ts FROM best WHERE rn=1
+        ORDER BY score DESC, ts ASC
+        """,
+        params,
+    ).fetchall()
+    for i, row in enumerate(rows, 1):
+        if row["player_key"] == player_key:
+            return {"rank": i, "score": row["score"], "total": len(rows)}
+    return None
+
+
+def tg_me_text(user_id):
+    player_key = "tg:" + str(int(user_id))
+    today = msk_today()
+    week_start = (date.fromisoformat(today) - timedelta(days=6)).isoformat()
+    with closing(db()) as conn:
+        day_classic = personal_place(conn, player_key, "classic", today, today)
+        day_daily = personal_place(conn, player_key, "daily", today, today)
+        week = personal_place(conn, player_key, "classic", week_start, today)
+        alltime = personal_place(conn, player_key, "classic")
+
+    if not any((day_classic, day_daily, week, alltime)):
+        return (
+            "🧬 <b>Твой профиль</b>\n\n"
+            "Пока нет результатов. Сыграй челлендж дня — и здесь появятся "
+            "твой счёт и место в топе."
+        )
+
+    def fmt(label, row):
+        if not row:
+            return f"• {label}: —"
+        return f"• {label}: <b>{row['score']}</b> · #{row['rank']} из {row['total']}"
+
+    lines = [
+        "🧬 <b>Твой профиль</b>",
+        "",
+        "<b>Сегодня</b>",
+        fmt("классика", day_classic),
+        fmt("челлендж", day_daily),
+        "",
+        fmt("7 дней", week),
+        fmt("всё время", alltime),
+    ]
+    if alltime and alltime["rank"] == 1:
+        lines.append("\n👑 Ты первый в общем топе. Держи поле.")
+    lines.append("\n/start — сыграть · /top — весь топ")
+    return "\n".join(lines)
 
 
 def log_bot_event(ev, props=None):
@@ -983,6 +1047,17 @@ class Handler(BaseHTTPRequestHandler):
                 {"text": "🎮 Играть", "url": GAME_LINK},
             ]])
             log_bot_event("bot_top")
+        elif cmd in ("/me", "/profile", "/я"):
+            try:
+                text = tg_me_text(user_id) if user_id else TG_TOP_HINT
+            except Exception:
+                traceback.print_exc()
+                text = TG_TOP_HINT
+            tg_reply(chat_id, text, [[
+                {"text": "🎮 Играть", "url": GAME_LINK},
+                {"text": "🌍 Топ", "url": GAME_LINK + "?startapp=top"},
+            ]])
+            log_bot_event("bot_me")
         return self.send_json(200, {"ok": True})
 
     def event(self):
