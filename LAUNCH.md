@@ -7,6 +7,7 @@
 - Бот: https://t.me/MutantAppBot/mutant_game
 - API: https://mutant-api.2-26-67-21.sslip.io/api/health
 - Обложка: `cover-640x360.png` · сторис: `story-1080x1920.png` · аватар бота: `avatar-512.png`
+- Готовое вертикальное видео: `promo/mutant-1080x1920.mp4` (26 с, без звука)
 
 ## Позиционирование
 
