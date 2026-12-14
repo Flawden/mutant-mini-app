@@ -207,6 +207,9 @@ kbd{font:inherit;font-size:.85em;padding:1px 5px;border-radius:4px;background:rg
 .chip .ic{font-size:12px;line-height:1}
 .chip .bar{position:absolute;left:0;bottom:0;width:100%;height:2px;background:var(--c);opacity:.75;
   transform-origin:left;transform:scaleX(1)}
+.chip.arming{animation:chipArm .3s ease-in-out infinite alternate}
+@keyframes chipArm{from{box-shadow:0 0 4px color-mix(in srgb,var(--c) 15%,transparent)}
+  to{box-shadow:0 0 22px color-mix(in srgb,var(--c) 70%,transparent)}}
 @keyframes chipIn{from{transform:scale(.85);opacity:0}to{transform:none;opacity:1}}
 
 /* ---------- d-pad (mobile) ---------- */
@@ -1334,7 +1337,7 @@ const MUTATIONS = {
   speed:  { name:'РАЗГОН',       icon:'⚡', color:'#ffd83d', dur:8000,  quip:'Газ в пол! Кто медлит — тот ужин.' },
   slow:   { name:'ТОРМОЗ',       icon:'🐌', color:'#7aa2ff', dur:9000,  quip:'Замедление. Наслаждайся моментом.' },
   ghost:  { name:'ПРИЗРАК',      icon:'👻', color:'#b388ff', dur:9000,  quip:'Стены? Какие стены?' },
-  mirror: { name:'ИНВЕРСИЯ',     icon:'🔄', color:'#ff7ad9', dur:9000,  quip:'Стрелки врут. Как и всё в жизни.' },
+  mirror: { name:'ИНВЕРСИЯ',     icon:'🔄', color:'#ff7ad9', dur:9000,  quip:'Стрелки врут. Через мгновение.' },
   x2:     { name:'УДВОЕНИЕ',     icon:'💎', color:'#4dffc3', dur:12000, quip:'Очки удвоены. Ответственность тоже.' },
   gold:   { name:'ЗОЛОТО',       icon:'🪙', color:'#ffb84d', dur:12000, quip:'Всё блестит. Не отвлекайся.' },
   fog:    { name:'ТУМАН',        icon:'🌫️', color:'#9fb3c8', dur:9000,  quip:'Видимость — для слабаков.' },
@@ -1343,6 +1346,9 @@ const MUTATIONS = {
   shrink: { name:'ЛИНЬКА',       icon:'✂️', color:'#8dff6b', dur:0, instant:true, quip:'Минус три сегмента. Диета пошла на пользу.' }
 };
 const TIMED = Object.keys(MUTATIONS).filter((id) => !MUTATIONS[id].instant);
+/* Инверсия включается не в тот же кадр: 300 мс управления остаются обычными,
+   чтобы рефлекс на яблоко у стены не убивал игрока мгновенно. */
+const MIRROR_ARM = 300;
 
 const START_QUIPS = [
   'Погнали. Яблоки сами себя не съедят.',
@@ -1358,6 +1364,12 @@ const PORTAL_QUIPS = [
 
 function isActive(id) {
   return !!active[id] && performance.now() < active[id].until;
+}
+function mirrorFlipped() {
+  const a = active.mirror;
+  if (!a) return false;
+  const now = performance.now();
+  return now >= a.arm && now < a.until;
 }
 function expireMutations(now) {
   let changed = false;
@@ -1686,7 +1698,9 @@ function triggerMutation() {
     return;
   }
 
-  active[id] = { until: performance.now() + m.dur, dur: m.dur };
+  const now = performance.now();
+  const arm = id === 'mirror' ? MIRROR_ARM : 0;
+  active[id] = { until: now + m.dur + arm, dur: m.dur + arm, arm: now + arm };
   if (id === 'portal') portals = makePortals();
   say(m.quip);
   rebuildChips();
@@ -1802,6 +1816,7 @@ function updateChips(now) {
     if (!a) continue;
     const bar = chip.querySelector('.bar');
     if (bar) bar.style.transform = `scaleX(${clamp((a.until - now) / a.dur, 0, 1).toFixed(3)})`;
+    chip.classList.toggle('arming', !!a.arm && now < a.arm);
   }
 }
 function syncMuteBtn() {
@@ -1843,7 +1858,7 @@ const KEYMAP = {
 function turn(d) {
   if (state !== 'playing' || !snake) return;
   let dx = d.x, dy = d.y;
-  if (isActive('mirror')) { dx = -dx; dy = -dy; }
+  if (mirrorFlipped()) { dx = -dx; dy = -dy; }
   const ref = queue.length ? queue[queue.length - 1] : dir;
   if (dx === -ref.x && dy === -ref.y) return;
   if (dx === ref.x && dy === ref.y) return;
