@@ -112,6 +112,38 @@ def daily_streak(conn, user_id, today):
     return streak
 
 
+def last_week_range(today):
+    """Monday..Sunday of the week before the given MSK day."""
+    d = date.fromisoformat(today)
+    this_monday = d - timedelta(days=d.weekday())
+    start = this_monday - timedelta(days=7)
+    end = this_monday - timedelta(days=1)
+    return start.isoformat(), end.isoformat()
+
+
+def week_leaders(conn, start, end, limit=3):
+    rows = conn.execute(
+        """
+        WITH best AS (
+            SELECT player_key, name, score, ts,
+                   ROW_NUMBER() OVER (
+                       PARTITION BY player_key ORDER BY score DESC, ts ASC
+                   ) AS rn
+            FROM scores WHERE mode='classic' AND day>=? AND day<=?
+        )
+        SELECT name, score FROM best WHERE rn=1
+        ORDER BY score DESC, ts ASC LIMIT ?
+        """,
+        (start, end, limit),
+    ).fetchall()
+    total = conn.execute(
+        "SELECT COUNT(DISTINCT player_key) FROM scores "
+        "WHERE mode='classic' AND day>=? AND day<=?",
+        (start, end),
+    ).fetchone()[0]
+    return rows, total
+
+
 def build_message(conn, today, user_id=None):
     now_top = one_top(conn, "classic", today)
     y = (date.fromisoformat(today) - timedelta(days=1)).isoformat()
@@ -139,6 +171,18 @@ def build_message(conn, today, user_id=None):
         if streak >= 2:
             personal.append(f"🔥 Челлендж {streak} дн. подряд — не теряй серию.")
         blocks.append("\n".join(personal))
+    if date.fromisoformat(today).weekday() == 0:
+        start, end = last_week_range(today)
+        leaders, total = week_leaders(conn, start, end)
+        if leaders:
+            week = ["🏁 <b>Итоги прошлой недели</b>"]
+            week += [
+                f"{i}. {row['name']} — <b>{row['score']}</b>"
+                for i, row in enumerate(leaders, 1)
+            ]
+            if total > len(leaders):
+                week.append(f"…и ещё {total - len(leaders)}")
+            blocks.append("\n".join(week))
     tops = []
     if now_top:
         tops.append(f"🏆 Сейчас в классике: {now_top['name']} — <b>{now_top['score']}</b>")
