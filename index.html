@@ -649,10 +649,11 @@ function fmtTime(ms) {
 // Игровой день считаем по МСК (UTC+3), чтобы челлендж дня и его топ
 // были одинаковыми для игроков во всех часовых поясах.
 const DAY_TZ_OFFSET_MIN = 180;
-function todayKey() {
-  const d = new Date(Date.now() + DAY_TZ_OFFSET_MIN * 60000);
+function dayKeyOffset(daysAgo) {
+  const d = new Date(Date.now() + DAY_TZ_OFFSET_MIN * 60000 - daysAgo * 86400000);
   return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0') + '-' + String(d.getUTCDate()).padStart(2, '0');
 }
+function todayKey() { return dayKeyOffset(0); }
 function makeRng(seedStr) {
   let h = 2166136261;
   for (let i = 0; i < seedStr.length; i++) {
@@ -687,14 +688,25 @@ async function loadLiveNote() {
     if (!r.ok) return;
     const data = await r.json();
     const total = Number(data.total) || 0;
-    if (total <= 0) {
-      el.textContent = '🌍 сегодня ещё никто не играл — займи первое место';
+    if (total > 0) {
+      const top = data.entries && data.entries[0];
+      const word = pluralRu(total, 'игрок', 'игрока', 'игроков');
+      el.textContent = `🌍 сегодня ${total} ${word}${top ? ' · лучший ' + top.score : ''}`;
       return;
     }
-    const top = data.entries && data.entries[0];
-    const word = pluralRu(total, 'игрок', 'игрока', 'игроков');
-    el.textContent = `🌍 сегодня ${total} ${word}${top ? ' · лучший ' + top.score : ''}`;
+  } catch (e) { return; }
+  try {
+    const r = await apiFetch('/api/top?mode=classic&period=day&day=' + dayKeyOffset(1) + '&limit=1');
+    if (r.ok) {
+      const data = await r.json();
+      const top = data.entries && data.entries[0];
+      if (top) {
+        el.textContent = `🎯 вчерашний топ: ${top.name} — ${top.score} · побей сегодня`;
+        return;
+      }
+    }
   } catch (e) {}
+  el.textContent = '🌍 сегодня ещё никто не играл — займи первое место';
 }
 
 /* ---------- meta progress: challenges, streak, achievements ---------- */
