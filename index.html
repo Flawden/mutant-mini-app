@@ -507,15 +507,22 @@ function rankTag(shareScore) {
   return ` Я #${lastRank} в топе ${dailyMode ? 'челленджа' : 'классики'}${lastRankTotal ? ' из ' + lastRankTotal : ''}.`;
 }
 function buildShare(shareScore) {
+  const challengeApplies = challengeTarget > 0 && (challengeDay
+    ? dailyMode && !!dailyDate && dailyDate.replace(/-/g, '') === challengeDay
+    : !dailyMode);
+  const forward = challengeApplies && !challengeWonRun && shareScore < challengeTarget;
+  const target = forward ? challengeTarget : shareScore;
   const url = dailyMode
-    ? challengeLink(shareScore, 0, dailyDate || todayKey())
-    : challengeLink(shareScore, runSeed);
+    ? challengeLink(target, 0, dailyDate || todayKey())
+    : challengeLink(target, forward ? challengeSeed : runSeed);
   const modeTag = dailyMode ? ' (челлендж дня)' : '';
   const rank = rankTag(shareScore);
   const len = snake ? snake.length : 3;
-  const sameField = !dailyMode && runSeed > 0 ? ' на том же поле' : '';
+  const sameField = dailyMode || runSeed > 0 ? ' на том же поле' : '';
   let text;
-  if (challengeWonRun && challengeTargetRun > 0) {
+  if (forward) {
+    text = `⚔️ Не смог побить ${challengeTarget} в «МУТАНТЕ»${modeTag} — мой результат ${shareScore}.${rank} Держи тот же вызов${sameField}. Слабо?`;
+  } else if (challengeWonRun && challengeTargetRun > 0) {
     text = `⚔️ Я побил твой счёт ${challengeTargetRun} в «МУТАНТЕ»${modeTag}! Мой результат: ${shareScore} 🧬🐍${rank} Ответишь${sameField}?`;
   } else {
     text = `⚔️ Побей мой счёт: ${shareScore} очков в «МУТАНТЕ»${modeTag} 🧬🐍 Длина ${len}, мутаций ${mutationsCount}.${rank} Сможешь побить${sameField}?`;
@@ -524,6 +531,7 @@ function buildShare(shareScore) {
 }
 function openShare(text, url, meta) {
   track('share', meta || {});
+  unlockAch('share');
   haptic('success');
 
   if (inTelegram()) {
@@ -735,7 +743,8 @@ const ACHIEVEMENTS = [
   { id: 'daily',     icon: '📅', name: 'День за днём',       desc: 'Сыграй челлендж дня' },
   { id: 'streak3',   icon: '🔥', name: 'Серия 3',            desc: '3 дня челленджа подряд' },
   { id: 'streak7',   icon: '🌟', name: 'Серия 7',            desc: '7 дней челленджа подряд' },
-  { id: 'challenge', icon: '⚔️', name: 'Ответный удар',      desc: 'Побей счёт друга' }
+  { id: 'challenge', icon: '⚔️', name: 'Ответный удар',      desc: 'Побей счёт друга' },
+  { id: 'share',     icon: '📣', name: 'Голос племени',      desc: 'Отправь вызов другу' }
 ];
 
 function getStartParam() {
@@ -1556,7 +1565,21 @@ function showOver() {
   updateAchCounts();
 
   $('#newBest').classList.toggle('hidden', !recordThisRun);
-  document.querySelector('#btnShare').disabled = score <= 0;
+  const shareBtn = $('#btnShare');
+  const againBtn = $('#btnAgain');
+  shareBtn.disabled = score <= 0;
+  shareBtn.textContent = challengeWin
+    ? '⚔️ ОТВЕТНЫЙ ВЫЗОВ'
+    : challengeApplies
+      ? '⚔️ ПЕРЕДАТЬ ВЫЗОВ'
+      : recordThisRun
+        ? '🏆 ПОХВАСТАТЬСЯ РЕКОРДОМ'
+        : '⚔️ ВЫЗВАТЬ ДРУГА';
+  const shareFirst = score > 0 && (challengeWin || recordThisRun);
+  shareBtn.classList.toggle('btn', shareFirst);
+  shareBtn.classList.toggle('ghost', !shareFirst);
+  againBtn.classList.toggle('btn', !shareFirst);
+  againBtn.classList.toggle('ghost', shareFirst);
   active = {};
   portals = null;
   rebuildChips();
@@ -1942,7 +1965,10 @@ $('#btnStart').addEventListener('click', () => startGame({
   seed: challengeTarget > 0 && !challengeDay ? challengeSeed : 0,
 }));
 $('#btnDaily').addEventListener('click', () => startGame({ daily: true }));
-$('#btnAgain').addEventListener('click', () => startGame({ daily: dailyMode }));
+$('#btnAgain').addEventListener('click', () => startGame({
+  daily: dailyMode,
+  seed: challengeTarget > 0 && !challengeDay ? challengeSeed : 0,
+}));
 $('#btnResume').addEventListener('click', resumeGame);
 $('#btnRestartPause').addEventListener('click', () => startGame({ daily: dailyMode }));
 $('#btnShare').addEventListener('click', shareRun);

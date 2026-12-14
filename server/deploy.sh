@@ -20,6 +20,9 @@ sudo install -o mutant -g mutant -m 0644 "$SRC_DIR/app.py" "$APP_DIR/app.py"
 sudo install -o mutant -g mutant -m 0644 "$SRC_DIR/stats.py" "$APP_DIR/stats.py"
 sudo install -o mutant -g mutant -m 0644 "$SRC_DIR/bot_setup.py" "$APP_DIR/bot_setup.py"
 sudo install -o mutant -g mutant -m 0644 "$SRC_DIR/notify.py" "$APP_DIR/notify.py"
+if [ -f "$SRC_DIR/../avatar-512.jpg" ]; then
+  sudo install -o mutant -g mutant -m 0644 "$SRC_DIR/../avatar-512.jpg" "$APP_DIR/avatar.jpg"
+fi
 sudo install -o root -g root -m 0644 "$SRC_DIR/mutant-api.service" /etc/systemd/system/mutant-api.service
 sudo install -o root -g root -m 0644 "$SRC_DIR/mutant-daily.service" /etc/systemd/system/mutant-daily.service
 sudo install -o root -g root -m 0644 "$SRC_DIR/mutant-daily.timer" /etc/systemd/system/mutant-daily.timer

@@ -14,10 +14,12 @@ import json
 import os
 import sys
 import urllib.request
+import uuid
 
 API = "https://api.telegram.org/bot{token}/{method}"
 GAME_URL = "https://flawden.github.io/mutant-mini-app/"
 WEBHOOK_URL = "https://mutant-api.2-26-67-21.sslip.io/api/tg"
+AVATAR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "avatar.jpg")
 NAME = "МУТАНТ · змейка"
 SHORT = "Змейка с мутациями: челлендж дня, топ игроков и вызовы друзьям."
 DESC = (
@@ -61,6 +63,33 @@ def call(token, method, payload=None, timeout=20):
     return body
 
 
+def call_multipart(token, method, fields, files, timeout=60):
+    boundary = "----mutant" + uuid.uuid4().hex
+    body = bytearray()
+    for name, value in fields.items():
+        body += (
+            f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n'
+            f"{value}\r\n"
+        ).encode("utf-8")
+    for name, (filename, content, mime) in files.items():
+        body += (
+            f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"; '
+            f'filename="{filename}"\r\nContent-Type: {mime}\r\n\r\n'
+        ).encode("utf-8")
+        body += content + b"\r\n"
+    body += f"--{boundary}--\r\n".encode("utf-8")
+    req = urllib.request.Request(
+        API.format(token=token, method=method),
+        data=bytes(body),
+        headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+
+
 def main():
     token = load_token()
     me = call(token, "getMe")
@@ -100,6 +129,20 @@ def main():
         res = call(token, method, payload)
         status = "ok" if res.get("ok") else "FAIL: " + str(res.get("description") or res.get("error"))
         print(f"{method}: {status}")
+
+    if os.path.exists(AVATAR):
+        with open(AVATAR, "rb") as fh:
+            photo = fh.read()
+        res = call_multipart(
+            token,
+            "setMyProfilePhoto",
+            {"photo": json.dumps({"type": "static", "photo": "attach://avatar"})},
+            {"avatar": ("avatar.jpg", photo, "image/jpeg")},
+        )
+        status = "ok" if res.get("ok") else "FAIL: " + str(res.get("description") or res.get("error"))
+        print(f"setMyProfilePhoto: {status}")
+    else:
+        print("setMyProfilePhoto: skipped, avatar.jpg not found")
 
     secret = hashlib.sha256(("mutant-webhook:" + token).encode()).hexdigest()
     res = call(token, "setWebhook", {
