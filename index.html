@@ -685,30 +685,39 @@ function updateDailyNote() {
     el.textContent = (db > 0 ? `Челлендж ${dk}: твой лучший — ${db}` : `Челлендж ${dk}: одинаковое поле для всех`) + suffix;
   }
 }
+async function topDay(mode, day) {
+  const r = await apiFetch('/api/top?mode=' + mode + '&period=day&day=' + day + '&limit=1');
+  if (!r.ok) return null;
+  return r.json();
+}
+function topLine(icon, label, data) {
+  const total = Number(data && data.total) || 0;
+  if (total <= 0) return '';
+  const top = data.entries && data.entries[0];
+  const word = pluralRu(total, 'игрок', 'игрока', 'игроков');
+  return `${icon} ${label} ${total} ${word}${top ? ' · лучший ' + top.score : ''}`;
+}
 async function loadLiveNote() {
   const el = document.querySelector('#liveNote');
   if (!el) return;
+  const dk = todayKey();
   try {
-    const r = await apiFetch('/api/top?mode=classic&period=day&day=' + todayKey() + '&limit=1');
-    if (!r.ok) return;
-    const data = await r.json();
-    const total = Number(data.total) || 0;
-    if (total > 0) {
-      const top = data.entries && data.entries[0];
-      const word = pluralRu(total, 'игрок', 'игрока', 'игроков');
-      el.textContent = `🌍 сегодня ${total} ${word}${top ? ' · лучший ' + top.score : ''}`;
+    const [classic, daily] = await Promise.all([topDay('classic', dk), topDay('daily', dk)]);
+    const classicLine = topLine('🌍', 'сегодня', classic);
+    if (classicLine) {
+      el.textContent = classicLine;
       return;
     }
-  } catch (e) { return; }
-  try {
-    const r = await apiFetch('/api/top?mode=classic&period=day&day=' + dayKeyOffset(1) + '&limit=1');
-    if (r.ok) {
-      const data = await r.json();
-      const top = data.entries && data.entries[0];
-      if (top) {
-        el.textContent = `🎯 вчерашний топ: ${top.name} — ${top.score} · побей сегодня`;
-        return;
-      }
+    const dailyLine = topLine('📅', 'сегодня в челлендже:', daily);
+    if (dailyLine) {
+      el.textContent = dailyLine;
+      return;
+    }
+    const y = await topDay('classic', dayKeyOffset(1));
+    const top = y && y.entries && y.entries[0];
+    if (top) {
+      el.textContent = `🎯 вчерашний топ: ${top.name} — ${top.score} · побей сегодня`;
+      return;
     }
   } catch (e) {}
   el.textContent = '🌍 сегодня ещё никто не играл — займи первое место';
