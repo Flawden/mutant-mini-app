@@ -270,7 +270,7 @@ kbd{font:inherit;font-size:.85em;padding:1px 5px;border-radius:4px;background:rg
         <p class="tag">змейка, которая не может определиться</p>
         <p class="rules">Ешь яблоки. Каждое даёт <b>случайную мутацию</b> — от разгона до дыры в пространстве.</p>
         <div class="challenge-card hidden" id="challengeCard">
-          <span class="cc-kicker">⚔️ ТЕБЯ ВЫЗВАЛИ</span>
+          <span class="cc-kicker" id="challengeKicker">⚔️ ТЕБЯ ВЫЗВАЛИ</span>
           <span class="cc-score" id="challengeScore">0</span>
           <span class="cc-text" id="challengeHint">Побей этот счёт — и отправь ответный вызов.</span>
         </div>
@@ -507,7 +507,9 @@ function rankTag(shareScore) {
   return ` Я #${lastRank} в топе ${dailyMode ? 'челленджа' : 'классики'}${lastRankTotal ? ' из ' + lastRankTotal : ''}.`;
 }
 function buildShare(shareScore) {
-  const url = challengeLink(shareScore, dailyMode ? 0 : runSeed);
+  const url = dailyMode
+    ? challengeLink(shareScore, 0, dailyDate || todayKey())
+    : challengeLink(shareScore, runSeed);
   const modeTag = dailyMode ? ' (челлендж дня)' : '';
   const rank = rankTag(shareScore);
   const len = snake ? snake.length : 3;
@@ -556,7 +558,9 @@ function shareStory() {
   const shareScore = (state === 'over' || state === 'dying') ? score : best;
   if (shareScore <= 0) { shareInvite(); return; }
   if (!storySupported()) { shareRun(); return; }
-  const url = challengeLink(shareScore, dailyMode ? 0 : runSeed);
+  const url = dailyMode
+    ? challengeLink(shareScore, 0, dailyDate || todayKey())
+    : challengeLink(shareScore, runSeed);
   const modeTag = dailyMode ? ' (челлендж дня)' : '';
   const rank = rankTag(shareScore);
   const text = challengeWonRun && challengeTargetRun > 0
@@ -612,6 +616,7 @@ let dailyDate = '';
 let rngFn = Math.random;
 let challengeTarget = 0;
 let challengeFrom = 0;
+let challengeDay = '';
 let challengeSeed = 0;
 let runSeed = 0;
 let challengeWonRun = false;
@@ -734,16 +739,20 @@ function getStartParam() {
   return String(p || '');
 }
 function parseChallengeParam(p) {
-  const m = /^cs([1-9]\d{0,5})(?:u\d{1,12})?(?:s\d{1,9})?$/.exec(String(p || ''));
+  const m = /^cs([1-9]\d{0,5})(?:u\d{1,12})?(?:s\d{1,9}|d\d{8})?$/.exec(String(p || ''));
   return m ? Number(m[1]) : 0;
 }
 function parseChallengeFrom(p) {
-  const m = /^cs[1-9]\d{0,5}u(\d{1,12})(?:s\d{1,9})?$/.exec(String(p || ''));
+  const m = /^cs[1-9]\d{0,5}u(\d{1,12})(?:s\d{1,9}|d\d{8})?$/.exec(String(p || ''));
   return m ? Number(m[1]) : 0;
 }
 function parseChallengeSeed(p) {
   const m = /^cs[1-9]\d{0,5}(?:u\d{1,12})?s(\d{1,9})$/.exec(String(p || ''));
   return m ? Number(m[1]) : 0;
+}
+function parseChallengeDay(p) {
+  const m = /^cs[1-9]\d{0,5}(?:u\d{1,12})?d(\d{8})$/.exec(String(p || ''));
+  return m ? m[1] : '';
 }
 function myTgId() {
   const u = tg && tg.initDataUnsafe && tg.initDataUnsafe.user;
@@ -755,13 +764,16 @@ function shareBase() {
   const m = /^https?:\/\/[^?#]+/.exec(location.href);
   return m ? m[0] : (CFG.appUrl || 'https://t.me');
 }
-function challengeLink(value, seed) {
+function challengeLink(value, seed, day) {
   const base = shareBase();
   const n = Math.max(1, Math.min(999999, Math.round(Number(value) || 0)));
   const uid = myTgId();
+  const dayTag = String(day || '').replace(/-/g, '');
   const sd = Math.floor(Number(seed) || 0);
-  const seedTag = sd > 0 ? 's' + sd : '';
-  return base + (base.includes('?') ? '&' : '?') + 'startapp=cs' + n + (uid ? 'u' + uid : '') + seedTag;
+  const suffix = /^\d{8}$/.test(dayTag)
+    ? 'd' + dayTag
+    : (sd > 0 ? 's' + sd : '');
+  return base + (base.includes('?') ? '&' : '?') + 'startapp=cs' + n + (uid ? 'u' + uid : '') + suffix;
 }
 function syncChallengeUI() {
   const on = challengeTarget > 0;
@@ -771,16 +783,26 @@ function syncChallengeUI() {
   if (on) {
     document.querySelector('#challengeScore').textContent = challengeTarget;
     document.querySelector('#targetValue').textContent = challengeTarget;
+    const kicker = document.querySelector('#challengeKicker');
+    if (kicker) {
+      kicker.textContent = challengeDay ? '📅 ЧЕЛЛЕНДЖ ДНЯ ОТ ДРУГА' : '⚔️ ТЕБЯ ВЫЗВАЛИ';
+    }
     const hint = document.querySelector('#challengeHint');
     if (hint) {
-      hint.textContent = challengeSeed
-        ? 'Еда и мутации те же, что у автора вызова. Побей его счёт.'
-        : 'Побей этот счёт — и отправь ответный вызов.';
+      hint.textContent = challengeDay
+        ? 'Сегодняшнее поле и мутации те же, что у автора. Побей его счёт.'
+        : challengeSeed
+          ? 'Еда и мутации те же, что у автора вызова. Побей его счёт.'
+          : 'Побей этот счёт — и отправь ответный вызов.';
     }
   }
   const startBtn = document.querySelector('#btnStart');
-  if (startBtn) startBtn.textContent = on ? `ПРИНЯТЬ ВЫЗОВ · ${challengeTarget}` : 'ПОГНАЛИ';
-  const pillOn = on && !dailyMode && (state === 'playing' || state === 'paused');
+  if (startBtn) {
+    startBtn.textContent = on
+      ? (challengeDay ? `ПРИНЯТЬ ЧЕЛЛЕНДЖ · ${challengeTarget}` : `ПРИНЯТЬ ВЫЗОВ · ${challengeTarget}`)
+      : 'ПОГНАЛИ';
+  }
+  const pillOn = on && (state === 'playing' || state === 'paused') && (!dailyMode || !!challengeDay);
   document.querySelector('#targetPill').classList.toggle('hidden', !pillOn);
 }
 function keyToUTC(k) {
@@ -886,10 +908,25 @@ function initProgress() {
   const sp = getStartParam();
   challengeTarget = parseChallengeParam(sp);
   challengeFrom = parseChallengeFrom(sp);
+  challengeDay = parseChallengeDay(sp);
   challengeSeed = parseChallengeSeed(sp);
+  const todayTag = todayKey().replace(/-/g, '');
+  const staleDaily = !!challengeDay && challengeDay !== todayTag;
   if (challengeTarget > 0) {
-    track('challenge_open', { target: challengeTarget, from: challengeFrom || 0, seeded: !!challengeSeed });
-    haptic('light');
+    track('challenge_open', {
+      target: challengeTarget,
+      from: challengeFrom || 0,
+      seeded: !!challengeSeed,
+      daily: challengeDay || undefined,
+      stale: staleDaily || undefined
+    });
+    if (staleDaily) {
+      challengeTarget = 0;
+      challengeFrom = 0;
+      challengeDay = '';
+    } else {
+      haptic('light');
+    }
   }
   updateAchCounts();
   syncChallengeUI();
@@ -1484,7 +1521,10 @@ function showOver() {
 
   let challengeLine = '';
   let challengeWin = false;
-  if (challengeTarget > 0 && !dailyMode) {
+  const challengeApplies = challengeTarget > 0 && (challengeDay
+    ? dailyMode && !!dailyDate && dailyDate.replace(/-/g, '') === challengeDay
+    : !dailyMode);
+  if (challengeApplies) {
     challengeWin = score >= challengeTarget;
     challengeTargetRun = challengeTarget;
     challengeWonRun = challengeWin;
@@ -1496,6 +1536,7 @@ function showOver() {
       unlockAch('challenge');
       haptic('success');
       challengeTarget = 0;
+      challengeDay = '';
     }
   }
   $('#overChallenge').textContent = challengeLine;
@@ -1888,8 +1929,8 @@ canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
 /* buttons */
 $('#btnStart').addEventListener('click', () => startGame({
-  daily: false,
-  seed: challengeTarget > 0 ? challengeSeed : 0,
+  daily: challengeTarget > 0 && !!challengeDay,
+  seed: challengeTarget > 0 && !challengeDay ? challengeSeed : 0,
 }));
 $('#btnDaily').addEventListener('click', () => startGame({ daily: true }));
 $('#btnAgain').addEventListener('click', () => startGame({ daily: dailyMode }));
