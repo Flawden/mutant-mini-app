@@ -7,6 +7,7 @@ Run on the server (read-only):
 
 import json
 import os
+import re
 import sqlite3
 import sys
 from collections import Counter, defaultdict
@@ -108,6 +109,8 @@ def main():
                 sources["топ"] += 1
             elif sp in ("remind", "start"):
                 sources["напоминание"] += 1
+            elif re.fullmatch(r"tt\d{1,3}", sp):
+                sources[f"ролик {sp}"] += 1
             else:
                 sources["другое"] += 1
         cid = props.get("cid")
